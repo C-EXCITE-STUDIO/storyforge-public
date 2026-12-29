@@ -10,16 +10,8 @@ block_cipher = None
 spec_dir = os.path.dirname(os.path.abspath(SPEC))
 backend_dir = os.path.normpath(os.path.join(spec_dir, '..', '..', 'backend'))
 
-# Collect all backend source files as data
-backend_datas = []
-app_dir = os.path.join(backend_dir, 'app')
-if os.path.exists(app_dir):
-    backend_datas.append((app_dir, 'app'))
-
-# Include .env.example if exists (for reference)
-env_example = os.path.join(backend_dir, '..', '.env.example')
-if os.path.exists(env_example):
-    backend_datas.append((env_example, '.'))
+from PyInstaller.utils.hooks import collect_data_files
+backend_datas = collect_data_files("opencc")
 
 a = Analysis(
     [os.path.join(spec_dir, 'entry.py')],
@@ -48,19 +40,6 @@ a = Analysis(
         'idna',
         'app',
         'app.api',
-        'app.api.graph_api',
-        'app.api.core_engine_api',
-        'app.api.cockpit_api',
-        'app.api.research_api',
-        'app.api.report_api',
-        'app.api.style_api',
-        'app.api.project_api',
-        'app.api.ontology_api',
-        'app.api.character_api',
-        'app.api.simulation_api',
-        'app.api.chapter_api',
-        'app.api.vault_api',
-        'app.api.task_api',
         'app.models',
         'app.models.database',
         'app.models.project',

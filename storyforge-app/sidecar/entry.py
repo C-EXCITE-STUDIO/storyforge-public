@@ -45,6 +45,11 @@ def main():
     if args.db_path:
         os.environ['DB_PATH'] = args.db_path
 
+    if getattr(sys, "frozen", False):
+        home = os.environ.setdefault("STORYFORGE_HOME", os.path.join(os.path.expanduser("~"), ".storyforge"))
+        os.makedirs(home, exist_ok=True)
+        os.environ.setdefault("DB_PATH", os.path.join(home, "storyforge.db"))
+
     # Skip config validation in sidecar mode (LLM key may not be needed for all operations)
     app = create_app()
 

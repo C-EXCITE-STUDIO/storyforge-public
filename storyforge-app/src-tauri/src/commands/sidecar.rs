@@ -32,6 +32,11 @@ fn resolve_sidecar_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
         .resource_dir()
         .map_err(|e| format!("Cannot resolve resource dir: {}", e))?;
 
+    // Tauri places the external binary beside the installed executable.
+    if let Ok(exe) = std::env::current_exe() {
+        let sibling = exe.with_file_name("storyforge-engine.exe");
+        if sibling.is_file() { return Ok(sibling); }
+    }
     // Try MSVC triple first (default toolchain)
     let msvc_path = resource_dir
         .join("binaries")
@@ -100,10 +105,14 @@ pub async fn start_sidecar(
     log::info!("[Sidecar] Starting: {:?}", sidecar_path);
 
     // Start the sidecar process
+    let home = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&home).map_err(|e| e.to_string())?;
     let child = std::process::Command::new(&sidecar_path)
+        .env("STORYFORGE_HOME", &home)
+        .env("DB_PATH", home.join("storyforge.db"))
         .args(["--port", &port.to_string()])
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
         .spawn()
         .map_err(|e| format!("Failed to spawn sidecar: {}", e))?;
 
@@ -223,10 +232,14 @@ pub async fn restart_sidecar(
     let sidecar_path = resolve_sidecar_path(&app)?;
     let port = state.port;
 
+    let home = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&home).map_err(|e| e.to_string())?;
     let child = std::process::Command::new(&sidecar_path)
+        .env("STORYFORGE_HOME", &home)
+        .env("DB_PATH", home.join("storyforge.db"))
         .args(["--port", &port.to_string()])
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
         .spawn()
         .map_err(|e| format!("Failed to spawn sidecar: {}", e))?;
 
