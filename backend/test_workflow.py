@@ -21,6 +21,16 @@ class Workflow(unittest.TestCase):
         logging.shutdown()
         tmp.cleanup()
 
+    def test_manuscript_windows(self):
+        from app.services.text_processor import TextProcessor
+        raw = "  第一幕。\r\n\r\n\r\n第二幕。最後一幕。"
+        text = TextProcessor.preprocess_text(raw)
+        self.assertEqual(text, "第一幕。\n\n第二幕。最後一幕。")
+        chunks = TextProcessor.split_text(text, 7, 2)
+        self.assertEqual(chunks[0] + "".join(c[2:] for c in chunks[1:]), text)
+        with self.assertRaises(ValueError):
+            TextProcessor.split_text(text, 2, 2)
+
     def test_health(self):
         self.assertEqual(self.client.get("/health").json["status"], "ok")
 

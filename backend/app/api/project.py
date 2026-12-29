@@ -80,7 +80,7 @@ def get_project(project_id: str):
 
             # 4. 獲取審計報告
             tasks = TaskManager().list_tasks()
-            completed_reports = [t for t in tasks if t.get('name') == 'report_generation' and t.get('status') == 'completed' and t.get('result', {}).get('project_id') == project_id]
+            completed_reports = [t for t in tasks if t.get('task_type') == 'report_generation' and t.get('status') == 'completed' and (t.get('result') or {}).get('project_id') == project_id]
             if completed_reports:
                 project.audit_report = completed_reports[0].get('result')
 

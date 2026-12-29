@@ -3,6 +3,9 @@
 用于在服务端持久化项目状态，避免前端在接口间传递大量数据
 """
 
+from pathlib import Path
+from dataclasses import fields
+import re
 import os
 import json
 import uuid
@@ -66,273 +69,100 @@ class Project:
     edges: int = 0
     chars: int = 0
 
-    def to_dict(self) -> Dict[str, Any]:
-        """转换为字典"""
-        return {
-            "project_id": self.project_id,
-            "name": self.name,
-            "status": self.status.value if isinstance(self.status, ProjectStatus) else self.status,
-            "created_at": self.created_at,
-            "updated_at": self.updated_at,
-            "files": self.files,
-            "total_text_length": self.total_text_length,
-            "ontology": self.ontology,
-            "analysis_summary": self.analysis_summary,
-            "graph_id": self.graph_id,
-            "graph_build_task_id": self.graph_build_task_id,
-            "simulation_requirement": self.simulation_requirement,
-            "chunk_size": self.chunk_size,
-            "chunk_overlap": self.chunk_overlap,
-            "error": self.error,
-            "vault_path": self.vault_path,
-            "profiles": self.profiles,
-            "timeline": self.timeline,
-            "audit_report": self.audit_report,
-            "versions": self.versions,
-            "nodes": self.nodes,
-            "edges": self.edges,
-            "chars": self.chars,
-        }
-    
+    def to_dict(self):
+        record = asdict(self)
+        record["status"] = ProjectStatus(self.status).value
+        return record
+
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> 'Project':
-        """从字典创建"""
-        status = data.get('status', 'created')
-        if isinstance(status, str):
-            status = ProjectStatus(status)
-        
-        return cls(
-            project_id=data['project_id'],
-            name=data.get('name', 'Unnamed Project'),
-            status=status,
-            created_at=data.get('created_at', ''),
-            updated_at=data.get('updated_at', ''),
-            files=data.get('files', []),
-            total_text_length=data.get('total_text_length', 0),
-            ontology=data.get('ontology'),
-            analysis_summary=data.get('analysis_summary'),
-            graph_id=data.get('graph_id'),
-            graph_build_task_id=data.get('graph_build_task_id'),
-            simulation_requirement=data.get('simulation_requirement'),
-            chunk_size=data.get('chunk_size', 500),
-            chunk_overlap=data.get('chunk_overlap', 50),
-            error=data.get('error'),
-            vault_path=data.get('vault_path'),
-            profiles=data.get('profiles', []),
-            timeline=data.get('timeline', []),
-            audit_report=data.get('audit_report'),
-            versions=data.get('versions', [])
-        )
+    def from_dict(cls, data):
+        known = {f.name for f in fields(cls)}
+        values = {key: value for key, value in data.items() if key in known}
+        values["status"] = ProjectStatus(values["status"])
+        return cls(**values)
 
 
 class ProjectManager:
-    """项目管理器 - 负责项目的持久化存储和检索"""
-    
-    # 项目存储根目录
-    PROJECTS_DIR = os.path.join(Config.UPLOAD_FOLDER, 'projects')
-    
+    """Each manuscript has an independent directory and atomic metadata file."""
+    PROJECTS_DIR = Path(Config.UPLOAD_FOLDER) / "projects"
+
     @classmethod
-    def _ensure_projects_dir(cls):
-        """确保项目目录存在"""
-        os.makedirs(cls.PROJECTS_DIR, exist_ok=True)
-    
-    @classmethod
-    def _get_project_dir(cls, project_id: str) -> str:
-        """获取项目目录路径"""
-        import re
+    def _get_project_dir(cls, project_id):
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", project_id):
             raise ValueError("Invalid project ID")
-        directory = os.path.join(cls.PROJECTS_DIR, project_id)
-        if os.path.dirname(os.path.realpath(directory)) != os.path.realpath(cls.PROJECTS_DIR):
-            raise ValueError("Invalid project path")
-        return directory
-    
-    @classmethod
-    def _get_project_meta_path(cls, project_id: str) -> str:
-        """获取项目元数据文件路径"""
-        return os.path.join(cls._get_project_dir(project_id), 'project.json')
-    
-    @classmethod
-    def _get_project_files_dir(cls, project_id: str) -> str:
-        """获取项目文件存储目录"""
-        return os.path.join(cls._get_project_dir(project_id), 'files')
-    
-    @classmethod
-    def _get_project_text_path(cls, project_id: str) -> str:
-        """获取项目提取文本存储路径"""
-        return os.path.join(cls._get_project_dir(project_id), 'extracted_text.txt')
-    
-    @classmethod
-    def create_project(cls, name: str = "Unnamed Project") -> Project:
-        """
-        创建新项目
-        
-        Args:
-            name: 项目名称
-            
-        Returns:
-            新创建的Project对象
-        """
-        cls._ensure_projects_dir()
-        
-        project_id = f"proj_{uuid.uuid4().hex[:12]}"
-        now = datetime.now().isoformat()
-        
-        project = Project(
-            project_id=project_id,
-            name=name,
-            status=ProjectStatus.CREATED,
-            created_at=now,
-            updated_at=now
-        )
-        
-        # 创建项目目录结构
-        project_dir = cls._get_project_dir(project_id)
-        files_dir = cls._get_project_files_dir(project_id)
-        os.makedirs(project_dir, exist_ok=True)
-        os.makedirs(files_dir, exist_ok=True)
-        
-        # 保存项目元数据
-        cls.save_project(project)
-        
-        return project
-    
-    @classmethod
-    def save_project(cls, project: Project) -> None:
-        """保存项目元数据"""
-        project.updated_at = datetime.now().isoformat()
-        meta_path = cls._get_project_meta_path(project.project_id)
-        
-        with open(meta_path, 'w', encoding='utf-8') as f:
-            json.dump(project.to_dict(), f, ensure_ascii=False, indent=2)
-    
-    @classmethod
-    def get_project(cls, project_id: str) -> Optional[Project]:
-        """
-        获取项目
-        
-        Args:
-            project_id: 项目ID
-            
-        Returns:
-            Project对象，如果不存在返回None
-        """
-        meta_path = cls._get_project_meta_path(project_id)
-        
-        if not os.path.exists(meta_path):
-            return None
-        
-        with open(meta_path, 'r', encoding='utf-8') as f:
-            data = json.load(f)
-        
-        return Project.from_dict(data)
-    
-    @classmethod
-    def list_projects(cls, limit: int = 50) -> List[Project]:
-        """
-        列出所有项目
-        
-        Args:
-            limit: 返回数量限制
-            
-        Returns:
-            项目列表，按创建时间倒序
-        """
-        cls._ensure_projects_dir()
-        
-        projects = []
-        for project_id in os.listdir(cls.PROJECTS_DIR):
-            project = cls.get_project(project_id)
-            if project:
-                projects.append(project)
-        
-        # 按创建时间倒序排序
-        projects.sort(key=lambda p: p.created_at, reverse=True)
-        
-        return projects[:limit]
-    
-    @classmethod
-    def delete_project(cls, project_id: str) -> bool:
-        """
-        删除项目及其所有文件
-        
-        Args:
-            project_id: 项目ID
-            
-        Returns:
-            是否删除成功
-        """
-        project_dir = cls._get_project_dir(project_id)
-        
-        if not os.path.exists(project_dir):
-            return False
-        
-        shutil.rmtree(project_dir)
-        return True
-    
-    @classmethod
-    def save_file_to_project(cls, project_id: str, file_storage, original_filename: str) -> Dict[str, str]:
-        """
-        保存上传的文件到项目目录
-        
-        Args:
-            project_id: 项目ID
-            file_storage: Flask的FileStorage对象
-            original_filename: 原始文件名
-            
-        Returns:
-            文件信息字典 {filename, path, size}
-        """
-        files_dir = cls._get_project_files_dir(project_id)
-        os.makedirs(files_dir, exist_ok=True)
-        
-        # 生成安全的文件名
-        ext = os.path.splitext(original_filename)[1].lower()
-        safe_filename = f"{uuid.uuid4().hex[:8]}{ext}"
-        file_path = os.path.join(files_dir, safe_filename)
-        
-        # 保存文件
-        file_storage.save(file_path)
-        
-        # 获取文件大小
-        file_size = os.path.getsize(file_path)
-        
-        return {
-            "original_filename": original_filename,
-            "saved_filename": safe_filename,
-            "path": file_path,
-            "size": file_size
-        }
-    
-    @classmethod
-    def save_extracted_text(cls, project_id: str, text: str) -> None:
-        """保存提取的文本"""
-        text_path = cls._get_project_text_path(project_id)
-        with open(text_path, 'w', encoding='utf-8') as f:
-            f.write(text)
-    
-    @classmethod
-    def get_extracted_text(cls, project_id: str) -> Optional[str]:
-        """获取提取的文本"""
-        text_path = cls._get_project_text_path(project_id)
-        
-        if not os.path.exists(text_path):
-            return None
-        
-        with open(text_path, 'r', encoding='utf-8') as f:
-            return f.read()
-    
-    @classmethod
-    def get_project_files(cls, project_id: str) -> List[str]:
-        """获取项目的所有文件路径"""
-        files_dir = cls._get_project_files_dir(project_id)
-        
-        if not os.path.exists(files_dir):
-            return []
-        
-        return [
-            os.path.join(files_dir, f) 
-            for f in os.listdir(files_dir) 
-            if os.path.isfile(os.path.join(files_dir, f))
-        ]
+        root = Path(cls.PROJECTS_DIR).resolve()
+        location = root / project_id
+        if location.resolve() != location:
+            raise ValueError("Unexpected project link")
+        return str(location)
 
+    @classmethod
+    def _get_project_files_dir(cls, project_id):
+        return str(Path(cls._get_project_dir(project_id)) / "files")
+
+    @classmethod
+    def create_project(cls, name="Untitled"):
+        key = "proj_" + uuid.uuid4().hex[:12]
+        Path(cls._get_project_files_dir(key)).mkdir(parents=True)
+        now = datetime.now().isoformat()
+        model = Project(key, name, ProjectStatus.CREATED, now, now)
+        cls.save_project(model)
+        return model
+
+    @classmethod
+    def save_project(cls, project):
+        folder = Path(cls._get_project_dir(project.project_id))
+        project.updated_at = datetime.now().isoformat()
+        pending = folder / (uuid.uuid4().hex + ".tmp")
+        pending.write_text(json.dumps(project.to_dict(), ensure_ascii=False, indent=2), encoding="utf8")
+        pending.replace(folder / "project.json")
+
+    @classmethod
+    def get_project(cls, project_id):
+        source = Path(cls._get_project_dir(project_id)) / "project.json"
+        if not source.is_file():
+            return None
+        record = Project.from_dict(json.loads(source.read_text(encoding="utf8")))
+        if record.project_id != project_id:
+            raise ValueError("Inconsistent manuscript identity")
+        return record
+
+    @classmethod
+    def list_projects(cls, limit=50):
+        items = []
+        for file in Path(cls.PROJECTS_DIR).glob("proj_*/project.json"):
+            try:
+                item = cls.get_project(file.parent.name)
+                if item:
+                    items.append(item)
+            except (OSError, ValueError, TypeError, KeyError):
+                continue
+        return sorted(items, key=lambda item: item.created_at, reverse=True)[:max(limit, 0)]
+
+    @classmethod
+    def delete_project(cls, project_id):
+        folder = Path(cls._get_project_dir(project_id))
+        if not project_id.startswith("proj_") or not (folder / "project.json").is_file():
+            return False
+        shutil.rmtree(folder)
+        return True
+
+    @classmethod
+    def save_file_to_project(cls, project_id, file_storage, original_filename):
+        target = Path(cls._get_project_files_dir(project_id)) / (uuid.uuid4().hex + Path(original_filename).suffix.lower())
+        file_storage.save(str(target))
+        return dict(original_filename=original_filename, saved_filename=target.name,
+                    size=target.stat().st_size, path=str(target))
+
+    @classmethod
+    def save_extracted_text(cls, project_id, text):
+        (Path(cls._get_project_dir(project_id)) / "extracted_text.txt").write_text(text, encoding="utf8")
+
+    @classmethod
+    def get_extracted_text(cls, project_id):
+        file = Path(cls._get_project_dir(project_id)) / "extracted_text.txt"
+        return file.read_text(encoding="utf8") if file.is_file() else None
+
+    @classmethod
+    def get_project_files(cls, project_id):
+        return [str(p) for p in Path(cls._get_project_files_dir(project_id)).iterdir() if p.is_file()]

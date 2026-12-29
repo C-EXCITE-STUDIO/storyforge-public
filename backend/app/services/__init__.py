@@ -5,7 +5,7 @@
 from .ontology_generator import OntologyGenerator
 from .graph_builder import GraphBuilderService
 from .text_processor import TextProcessor
-from .graph_entity_reader import GraphEntityReader, EntityNode, FilteredEntities
+from .graph_entity_reader import EntityNode
 from .character_profile_generator import CharacterProfileGenerator, CharacterProfile
 from .narrative_agent import NarrativeAnalyzer, NarrativeAnalysis, StoryIssue
 from .novel_graph import NovelGraph
@@ -32,9 +32,7 @@ __all__ = [
     'OntologyGenerator',
     'GraphBuilderService',
     'TextProcessor',
-    'GraphEntityReader',
     'EntityNode',
-    'FilteredEntities',
     'CharacterProfileGenerator',
     'CharacterProfile',
     'NarrativeAnalyzer',

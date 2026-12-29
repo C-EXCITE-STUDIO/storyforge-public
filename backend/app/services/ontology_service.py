@@ -45,6 +45,7 @@ class OntologyService:
             # 提取文本
             text = FileParser.extract_text(file_info["path"])
             text = TextProcessor.preprocess_text(text)
+            project_obj.files.append({k:v for k,v in file_info.items() if k != "path"})
             document_texts.append(text)
             all_text += f"\n\n=== {file_info['original_filename']} ===\n{text}"
             
@@ -74,6 +75,7 @@ class OntologyService:
         # Keep the filesystem metadata and the SQLite foreign key identical.
         from ..models.database import StoryProjectDB
         project_obj.ontology = {k: ontology.get(k, []) for k in ("entity_types", "edge_types")}
+        project_obj.total_text_length = len(all_text)
         project_obj.analysis_summary = ontology.get("analysis_summary", "")
         project_obj.simulation_requirement = simulation_requirement
         project_obj.status = ProjectStatus.ONTOLOGY_GENERATED
