@@ -1,0 +1,13 @@
+StoryForge public source preview
+C-EXCITE-STUDIO, 2026-12-29
+
+The public edition recovers the desktop sources and a later application
+backend from local build artifacts. The original repository and private
+writing samples are excluded. The commit dates reflect recovery, not the
+original dates of authorship.
+
+Earlier development drew on MiroFish (https://github.com/666ghj/MiroFish).
+This edition replaces the former social simulation runtime with the
+StoryForge SQLite and narrative services. Some shared utilities and
+adaptations may remain. Upstream copyright stays with its authors.
+The project retains GNU AGPL v3. See LICENSE. No warranty is provided.

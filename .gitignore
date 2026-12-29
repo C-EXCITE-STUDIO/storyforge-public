@@ -1,0 +1,80 @@
+# ============================================
+# StoryForge .gitignore
+# ============================================
+
+# ---- Node / Vite ----
+node_modules/
+dist/
+.vite/
+*.local
+
+# ---- Python / uv ----
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# ---- Backend runtime ----
+backend/data/*.db
+backend/data/*.sqlite
+backend/data/*.sqlite3
+backend/logs/*.log
+
+# ---- Environment ----
+.env
+.env.local
+.env.*.local
+*.secret
+
+# ---- Rust / Tauri ----
+src-tauri/target/
+src-tauri/Cargo.lock.bak
+
+# ---- Build artifacts ----
+src-tauri/binaries/*.exe
+src-tauri/binaries/*.bin
+storyforge-app/sidecar/build/
+storyforge-app/sidecar/dist/
+*.exe
+*.dll
+*.so
+*.dylib
+
+# ---- Cached compiled files ----
+__pycache__/
+*.pyc
+*.pyo
+
+# ---- IDE / OS ----
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+*.log
+*.tmp
+*.bak
+
+# ---- Local-only ----
+public/public/
+public/icon.png
+test-data/*.tmp
+
+# ---- Broken symlinks (WSL residue) ----
+.graphify-env/
+
+.env.*
+!.env.example
+*.db*
+*.sqlite*
+/test-data/
+/backend/uploads/
+/backend/data/
+/backend/logs/
+/backend/projects/
+**/target/
+**/binaries/
+**/gen/schemas/
