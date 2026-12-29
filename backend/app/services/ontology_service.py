@@ -55,26 +55,36 @@ class OntologyService:
         ProjectManager.save_extracted_text(project_id, all_text)
         
         # 3. 生成本體
-        ontology = self.generator.generate(
+        try:
+            return await self._finish(project_obj, project_id, project_name, document_texts,
+                                      simulation_requirement, additional_context, all_text)
+        except Exception:
+            self.project_repo.db.rollback()
+            ProjectManager.delete_project(project_id)
+            raise
+
+    async def _finish(self, project_obj, project_id, project_name, document_texts,
+                      simulation_requirement, additional_context, all_text):
+        ontology = await self.generator.generate(
             document_texts=document_texts,
             simulation_requirement=simulation_requirement,
             additional_context=additional_context if additional_context else None
         )
         
-        # 4. 更新項目狀態與數據 (使用 Repository)
-        # 注意：目前的 ProjectRepository 模式仍在演進中，這裡先確保 DB 數據一致
-        project_db = self.project_repo.get_by_id(project_id)
-        if project_db:
-            # 這裡假定 StoryProjectDB 有相應欄位，或我們同步導回 ProjectManager
-            project_obj.ontology = {
-                "entity_types": ontology.get("entity_types", []),
-                "edge_types": ontology.get("edge_types", [])
-            }
-            project_obj.analysis_summary = ontology.get("analysis_summary", "")
-            project_obj.simulation_requirement = simulation_requirement
-            project_obj.status = ProjectStatus.ONTOLOGY_GENERATED
-            ProjectManager.save_project(project_obj)
-            
+        # Keep the filesystem metadata and the SQLite foreign key identical.
+        from ..models.database import StoryProjectDB
+        project_obj.ontology = {k: ontology.get(k, []) for k in ("entity_types", "edge_types")}
+        project_obj.analysis_summary = ontology.get("analysis_summary", "")
+        project_obj.simulation_requirement = simulation_requirement
+        project_obj.status = ProjectStatus.ONTOLOGY_GENERATED
+        db = self.project_repo.db
+        db.add(StoryProjectDB(id=project_id, name=project_name,
+                              global_world_rules=simulation_requirement,
+                              status=project_obj.status.value))
+        db.flush()
+        ProjectManager.save_project(project_obj)
+        db.commit()
+
         return {
             "project_id": project_id,
             "project_name": project_name,

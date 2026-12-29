@@ -252,6 +252,7 @@ import { FileText } from 'lucide-vue-next'
 import { useProjectStore } from '../store/projectStore'
 import { storeToRefs } from 'pinia'
 import { linkVault, scanVault, getVaultStatus, generateVaultOntology } from '../api/vault'
+import { uploadChapter } from '../api/chapter'
 import { generateOntology } from '../api/ontology'
 import { getTaskStatus } from '../api/task'
 import { Button } from '@/components/ui/button'
@@ -444,9 +445,12 @@ const handleUpload = async () => {
   try {
     const fd = new FormData()
     files.value.forEach(f => fd.append('files', f))
+    fd.append('project_name', projectData.value?.name || 'Untitled')
     fd.append('simulation_requirement', requirement.value)
     const res = await generateOntology(fd)
     if (res.success) {
+      store.setProjectId(res.data.project_id)
+      await router.replace({ name: 'data-source', params: { projectId: res.data.project_id } })
       store.updateProjectData({ ...res.data, requirement: requirement.value })
       expanded.ontology = true
     }
@@ -487,14 +491,9 @@ const handleImportJson = async () => {
     // Upload chapters if present
     if (data.chapters?.length) {
       for (const ch of data.chapters) {
-        await fetch('http://127.0.0.1:5001/api/chapter/upload', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            project_id: pid,
-            chapter_text: ch.raw_text || ch.text || ch.content || '',
+        await uploadChapter(pid, {
+          chapter_text: ch.raw_text || ch.text || ch.content || '',
             chapter_num: ch.chapter_num || ch.number,
-          }),
         })
       }
     }
@@ -543,15 +542,10 @@ const handleImportText = async () => {
       const numMatch = matches[i - 1]?.[0]?.match(numPat)
       chapterNum = numMatch ? parseInt(numMatch[1]) : i + 1
 
-      await fetch('http://127.0.0.1:5001/api/chapter/upload', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          project_id: pid,
+      await uploadChapter(pid, {
           chapter_text: parts[i].trim(),
           chapter_num: chapterNum,
-        }),
-      })
+        })
     }
 
     importResult.value = `匯入完成: ${parts.length} 章節已上傳`
@@ -564,5 +558,9 @@ const handleImportText = async () => {
 }
 
 // === Init ===
-onMounted(fetchStatus)
+onMounted(() => {
+  const data = projectData.value || {}
+  requirement.value = data.requirement || data.simulation_requirement || ''
+  fetchStatus()
+})
 </script>

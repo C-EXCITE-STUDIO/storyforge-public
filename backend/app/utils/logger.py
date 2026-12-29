@@ -24,10 +24,10 @@ def _ensure_utf8_stdout():
 
 
 # 日志目录
-LOG_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), 'logs')
+LOG_DIR = os.path.join(os.environ.get('STORYFORGE_HOME', os.path.dirname(os.path.dirname(os.path.dirname(__file__)))), 'logs')
 
 
-def setup_logger(name: str = 'storyforge', level: int = logging.DEBUG) -> logging.Logger:
+def setup_logger(name: str = 'storyforge', level: int = logging.INFO) -> logging.Logger:
     """
     设置日志器
     

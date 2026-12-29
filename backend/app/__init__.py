@@ -39,23 +39,17 @@ def create_app(config_class=Config):
         logger.info("StoryForge Backend 启动中...")
         logger.info("=" * 50)
     
-    # 启用CORS
-    CORS(app, resources={r"/api/*": {"origins": "*"}})
-    
-    # 请求日志中间件
+    origins = {"http://localhost:3000", "http://127.0.0.1:3000",
+               "http://tauri.localhost", "https://tauri.localhost", "tauri://localhost"}
+    CORS(app, resources={r"/api/*": {"origins": sorted(origins)}})
+
     @app.before_request
-    def log_request():
-        logger = get_logger('storyforge.request')
-        logger.debug(f"请求: {request.method} {request.path}")
-        if request.content_type and 'json' in request.content_type:
-            logger.debug(f"请求体: {request.get_json(silent=True)}")
-    
-    @app.after_request
-    def log_response(response):
-        logger = get_logger('storyforge.request')
-        logger.debug(f"响应: {response.status_code}")
-        return response
-    
+    def local_only():
+        if request.host.split(":")[0] not in {"localhost", "127.0.0.1"}:
+            return {"error": "Local access only"}, 403
+        if request.origin and request.origin not in origins:
+            return {"error": "Origin not allowed"}, 403
+
     # 注册蓝图
     from .api import (
         graph_bp, core_engine_bp, cockpit_bp, research_bp, report_bp, style_bp,

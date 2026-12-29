@@ -10,17 +10,7 @@ logger = get_logger('storyforge.api.ontology')
 
 
 def _run_await(coro):
-    """安全地在同步上下文中執行 async coroutine。"""
-    try:
-        loop = asyncio.get_event_loop()
-        if loop.is_running():
-            import concurrent.futures
-            with concurrent.futures.ThreadPoolExecutor() as pool:
-                return pool.submit(asyncio.run, coro).result()
-        else:
-            return loop.run_until_complete(coro)
-    except RuntimeError:
-        return asyncio.run(coro)
+    return asyncio.run(coro)
 
 
 @ontology_bp.route('/generate', methods=['POST'])
@@ -46,6 +36,11 @@ def generate_ontology():
                 "error": "請至少上傳一個文檔文件"
             }), 400
 
+        from ..config import Config
+        if not Config.LLM_API_KEY:
+            return jsonify(success=False, error="Configure LLM_API_KEY before analysis"), 503
+        if any(not f.filename or f.filename.rsplit('.', 1)[-1].lower() not in Config.ALLOWED_EXTENSIONS for f in uploaded_files):
+            return jsonify(success=False, error="Unsupported file type"), 400
         with SessionLocal() as db:
             project_repo = ProjectRepository(db)
             service = OntologyService(project_repo)

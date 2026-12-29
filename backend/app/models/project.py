@@ -139,7 +139,13 @@ class ProjectManager:
     @classmethod
     def _get_project_dir(cls, project_id: str) -> str:
         """获取项目目录路径"""
-        return os.path.join(cls.PROJECTS_DIR, project_id)
+        import re
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", project_id):
+            raise ValueError("Invalid project ID")
+        directory = os.path.join(cls.PROJECTS_DIR, project_id)
+        if os.path.dirname(os.path.realpath(directory)) != os.path.realpath(cls.PROJECTS_DIR):
+            raise ValueError("Invalid project path")
+        return directory
     
     @classmethod
     def _get_project_meta_path(cls, project_id: str) -> str:

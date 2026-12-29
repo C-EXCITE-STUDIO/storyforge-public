@@ -248,7 +248,7 @@ function onSelectItem(item) {
 async function loadRescanChapters() {
   if (!projectId.value) return
   try {
-    const res = await fetch(`http://127.0.0.1:5001/api/chapter/list?project_id=${projectId.value}`)
+    const res = await fetch(`http://127.0.0.1:5001/api/chapter/${encodeURIComponent(projectId.value)}/chapters`)
     const data = await res.json()
     if (data.success) rescanChapters.value = data.data || []
   } catch (e) {

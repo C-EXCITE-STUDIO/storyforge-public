@@ -22,7 +22,9 @@ class ChapterService:
         if not project:
             raise ValueError(f"項目不存在: {project_id}")
 
-        ontology = project.ontology
+        from ..models.project import ProjectManager
+        metadata = ProjectManager.get_project(project_id)
+        ontology = metadata.ontology if metadata else None
         if not ontology:
             raise ValueError("項目尚未生成本體，無法進行章節分析")
 
