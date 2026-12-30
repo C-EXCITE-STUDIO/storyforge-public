@@ -8,7 +8,7 @@ import json
 import traceback
 import threading
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Dict, Any, Optional, List
 
 from openai import OpenAI
@@ -106,6 +106,8 @@ class LLMNERExtractor:
         else:
             result = asyncio.run(_do_extract())
 
+        if not isinstance(result, dict) or not isinstance(result.get("new_entities"), list):
+            raise ValueError("章節實體提取結果不完整")
         # 驗證並過濾結果
         return LLMNERExtractor._validate_ner_result(result, ontology)
 
@@ -213,7 +215,7 @@ class ChapterManager:
         if not chapter:
             return False
         chapter.status = "deleted"
-        chapter.updated_at = datetime.utcnow()
+        chapter.updated_at = datetime.now(timezone.utc)
         db.flush()
         return True
 
@@ -285,7 +287,7 @@ class ChapterManager:
                         db, project_id, chapter_num, ner_result,
                     )
                     chapter.status = "graph_updated"
-                    chapter.updated_at = datetime.utcnow()
+                    chapter.updated_at = datetime.now(timezone.utc)
                     db.commit()
 
                     task_manager.update_task(
@@ -312,7 +314,7 @@ class ChapterManager:
                         if chapter:
                             chapter.status = "failed"
                             chapter.error_message = str(e)
-                            chapter.updated_at = datetime.utcnow()
+                            chapter.updated_at = datetime.now(timezone.utc)
                             db.commit()
                 except Exception:
                     pass

@@ -136,6 +136,12 @@
           </div>
         </div>
 
+        <p v-if="errorMessage" role="alert" class="p-3 text-red-500">{{ errorMessage }}</p>
+        <div v-if="selectedHistoryEntry?.causal_nodes?.length" class="mt-4 text-xs break-all">
+          因果節點（可複製至圖譜查詢）
+          <div v-for="id in selectedHistoryEntry.causal_nodes" :key="id">{{ id }}</div>
+        </div>
+
         <!-- Current narrative display during stepping -->
         <div v-if="currentNarrative && stepping" class="mt-4">
           <h4 class="text-[13px] text-accent mb-2">正在投影...</h4>
@@ -153,7 +159,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onUnmounted } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useProjectStore } from '../store/projectStore'
 import { storeToRefs } from 'pinia'
 
@@ -174,6 +180,8 @@ const config = ref({
 })
 
 // State
+const errorMessage = ref('')
+const sessionKey = computed(() => 'storyforge:prism:' + projectId.value)
 const initializing = ref(false)
 const stepping = ref(false)
 const sessionStarted = ref(false)
@@ -209,6 +217,7 @@ const layers = computed(() => {
 async function initPrism() {
   if (!config.value.consciousness_name) return
 
+  errorMessage.value = ''
   initializing.value = true
   const hosts = config.value.hosts_text.split('\n').map(s => s.trim()).filter(Boolean)
   const hostProfiles = hosts.map(name => ({ name, description: '' }))
@@ -231,13 +240,14 @@ async function initPrism() {
     const json = await res.json()
     if (json.success) {
       sessionId.value = json.data.session_id
+      sessionStorage.setItem(sessionKey.value, sessionId.value)
       sessionStarted.value = true
       await refreshStatus()
     } else {
-      console.error('[Prism] 初始化失敗:', json.error)
+      errorMessage.value = json.error
     }
   } catch (e) {
-    console.error('[Prism] 初始化失敗:', e)
+    errorMessage.value = e.message
   } finally {
     initializing.value = false
   }
@@ -245,65 +255,54 @@ async function initPrism() {
 
 async function stepPrism() {
   if (!sessionId.value) return
+  errorMessage.value = ''
   stepping.value = true
-  currentNarrative.value = ''
-
   try {
     const res = await fetch(`${BASE_URL}/api/consciousness/step`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ session_id: sessionId.value }),
+      body: JSON.stringify({ session_id: sessionId.value, project_id: projectId.value }),
     })
     const json = await res.json()
-    if (json.success) {
-      const data = json.data
-      if (data.status === 'SKIPPED') {
-        // Auto-retry
-        stepping.value = false
-        if (!data.is_final) {
-          setTimeout(() => stepPrism(), 500)
-        }
-        return
-      }
-
-      currentNarrative.value = data.narrative || data.final_narrative || ''
-      spectrum.value = data.spectrum || {}
-
-      history.value.push({
-        layer: data.layer ?? 0,
-        layer_name: data.layer_name || '',
-        refraction_axis: data.refraction_axis || '',
-        narrative: data.narrative || '',
-        fragment: data.fragment || null,
-        lucidity: data.lucidity ?? 0,
-        mirror_shattered: data.mirror_shattered || false,
-        is_final: data.is_final || false,
-      })
-
-      selectedHistory.value = history.value.length - 1
-      await refreshStatus()
-    }
+    if (!json.success) throw new Error(json.error)
+    await refreshStatus()
   } catch (e) {
-    console.error('[Prism] 步進失敗:', e)
+    errorMessage.value = e.message
   } finally {
     stepping.value = false
   }
 }
 
 async function refreshStatus() {
-  if (!sessionId.value) return
+  const sid = sessionId.value
+  if (!sid) return
   try {
-    const res = await fetch(`${BASE_URL}/api/consciousness/session/${sessionId.value}`)
+    const res = await fetch(`${BASE_URL}/api/consciousness/session/${sid}?project_id=${encodeURIComponent(projectId.value)}`)
     const json = await res.json()
-    if (json.success) {
-      sessionStatus.value = json.data
+    if (sid !== sessionId.value) return
+    if (res.status === 404) {
+      sessionStorage.removeItem(sessionKey.value)
+      sessionStarted.value = false
+      return
     }
+    if (!json.success) throw new Error(json.error)
+    sessionStarted.value = true
+    sessionStatus.value = json.data
+    spectrum.value = json.data.spectrum || {}
+    history.value = json.data.history || []
+    selectedHistory.value = history.value.length - 1
+    currentNarrative.value = selectedHistoryEntry.value?.narrative || ''
   } catch (e) {
-    console.error('[Prism] 狀態查詢失敗:', e)
+    errorMessage.value = e.message
   }
 }
 
-onUnmounted(() => {
-  // cleanup if needed
-})
+watch(projectId, id => {
+  history.value = []
+  spectrum.value = {}
+  sessionStatus.value = null
+  sessionStarted.value = false
+  sessionId.value = id && sessionStorage.getItem(sessionKey.value)
+  refreshStatus()
+}, { immediate: true })
 </script>

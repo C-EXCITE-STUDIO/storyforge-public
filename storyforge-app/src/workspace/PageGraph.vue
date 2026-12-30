@@ -319,7 +319,7 @@ async function runCausalTrace() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         node_id: causalQuery.value.source,
-        session_id: causalQuery.value.source,  // approximate
+        project_id: projectId.value,
         direction: causalQuery.value.direction,
         max_hops: 5,
       }),
@@ -329,7 +329,7 @@ async function runCausalTrace() {
 
     // Path finding if target provided
     if (causalQuery.value.target) {
-      const pathRes = await fetch(`${BASE}/api/causal/paths?source=${causalQuery.value.source}&target=${causalQuery.value.target}&session_id=${causalQuery.value.source}`)
+      const pathRes = await fetch(`${BASE}/api/causal/paths?source=${causalQuery.value.source}&target=${causalQuery.value.target}&project_id=${projectId.value}`)
       const pathData = await pathRes.json()
       if (pathData.success) causalPaths.value = pathData.data?.paths || []
     }

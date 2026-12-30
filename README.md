@@ -13,7 +13,8 @@ StoryForge 讓作者從文稿建立世界觀類型、逐章提取人物與關係
 ~~~powershell
 cd backend
 uv sync --locked --python 3.12
-uv run --locked python test_workflow.py
+uv run --locked python -m unittest discover -v
+uv run --locked python check_routes.py
 uv run --locked python run.py
 ~~~
 
@@ -33,10 +34,12 @@ npm run dev
 
 ## Verification and known gaps
 
-- Offline tests cover health, origin filtering, missing input, text windows and a project-to-graph workflow with model responses replaced by fixtures. File I/O, HTTP handlers, background chapter work and SQLite are real.
-- The browser workspace and API use separate ports. Desktop Vault and local Git commands require Tauri. Do not expose the development server to the network.
-- Some UI actions for causal traversal, scene history, consciousness sessions, foreshadowing, graph events, style editing and Vault synchronization still have no matching HTTP handler. See [the route inventory](docs/routes.csv). A static match does not verify the payload or behavior.
-- Project files and SQLite use separate storage. Deleting a project may leave database records. Back up both before testing. Long runs, live providers, installation, updates and crash recovery still need validation.
+- Run the two checks above from `backend`. The offline suite uses temporary files, SQLite and model fixtures. It covers upload rollback, chapter extraction and rebuild, scene draft and approval, interactive simulation, Markdown export, project reset and deletion, four projection steps, causal traversal, hints, style and Vault conflicts.
+- The [route inventory](docs/routes.csv) matches 76 frontend method/path pairs to Flask. Run `python check_routes.py --write` to refresh it. This scan covers literal URLs in Vue and JavaScript. It cannot verify payloads or generated URLs.
+- Vault sync manages descriptions of existing graph nodes under `StoryForge/<project_id>/`. Keep the first two lines intact. Changes on both sides are reported as conflicts. Ordinary Markdown notes supply backlinks. Simulation exports go to `90_模擬輸出/`. Use a disposable Vault for testing.
+- Style checks run locally. Polishing cleans up spacing and repeated punctuation by default. Model-assisted edits require `WOSHI_ENABLE_LLM_POLISH=true` and a compatible style configuration.
+- Project reset clears generated progress while keeping source files and author notes. Deleting removes the local project and its associated database rows. External notes remain. Back up both the project directory and SQLite before testing. They have separate storage and crash recovery is unverified.
+- Desktop file selection and local Git commands require Tauri. Multi-timeline stepping currently shares the interactive simulation engine. Long runs, provider-specific behavior, installers and upgrades need further testing.
 
 ## Windows desktop development
 

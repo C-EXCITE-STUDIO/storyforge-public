@@ -57,6 +57,8 @@ def generate_ontology():
                 "data": result
             })
 
+    except ValueError as exc:
+        return jsonify(success=False, error=str(exc)), 400
     except Exception as e:
         logger.error(f"生成本體失敗: {e}", exc_info=True)
         return jsonify({

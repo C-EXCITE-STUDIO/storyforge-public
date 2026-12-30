@@ -78,9 +78,11 @@ class SimulationRepository:
     def create_scene_node(self, scene_id: str, data: dict) -> SceneNodeDB:
         node = SceneNodeDB(
             id=scene_id,
+            project_id=data.get("project_id"),
+            final_content=data.get("base_context"),
             base_context=data.get("base_context"),
             author_intent=data.get("author_intent", {}),
-            status="INIT"
+            status="COMPLETED"
         )
         self.db.add(node)
         self.db.commit()

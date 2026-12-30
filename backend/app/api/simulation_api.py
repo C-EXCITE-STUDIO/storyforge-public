@@ -456,6 +456,11 @@ def export_simulation():
         if not project or not project.vault_path:
             return jsonify({"success": False, "error": "項目未連結 Vault，請先在數據源頁面連結 Vault"}), 400
 
+        with SessionLocal() as db:
+            session = SimulationRepository(db).get_session(session_id)
+            if not session or session.project_id != project_id:
+                return jsonify(success=False, error="找不到此專案的推演會話"), 404
+
         from ..services.vault_writer import VaultWriter
         writer = VaultWriter()
         filepath = writer.export_session(session_id, project.vault_path)

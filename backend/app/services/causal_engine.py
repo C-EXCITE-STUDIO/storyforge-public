@@ -315,7 +315,11 @@ class CausalGraphEngine:
         all_paths = []
         queue = deque([(source_id, [source_id])])
 
+        visits = 0
         while queue:
+            visits += 1
+            if visits > 10000 or len(queue) > 10000 or len(all_paths) >= 500:
+                raise ValueError("Path search limit reached")
             current_id, path = queue.popleft()
             if len(path) > max_hops:
                 continue

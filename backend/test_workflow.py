@@ -1,25 +1,18 @@
-import os, tempfile, unittest, time, io
-from pathlib import Path
+import io
+import time
+import unittest
 from unittest.mock import patch, AsyncMock
 
-tmp = tempfile.TemporaryDirectory()
-os.environ.update(STORYFORGE_HOME=tmp.name, DB_PATH=str(Path(tmp.name) / "fixture.db"),
-                  LLM_API_KEY="offline", LLM_BASE_URL="http://127.0.0.1:1/v1")
+import offline_fixture  # noqa: F401  Configure temporary storage before importing the app.
+
 from app import create_app
-from app.models.database import SessionLocal, GraphNodeDB, engine
+from app.models.database import SessionLocal, GraphNodeDB
 from app.models.project import ProjectManager
 
 class Workflow(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.client = create_app().test_client()
-
-    @classmethod
-    def tearDownClass(cls):
-        engine.dispose()
-        import logging
-        logging.shutdown()
-        tmp.cleanup()
 
     def test_manuscript_windows(self):
         from app.services.text_processor import TextProcessor

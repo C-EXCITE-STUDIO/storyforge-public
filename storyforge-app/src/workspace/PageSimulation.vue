@@ -55,8 +55,7 @@ import { ref, computed, watch, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useProjectStore } from '../store/projectStore'
 import { storeToRefs } from 'pinia'
-import { initSimulation, evaluateByReaders, initMultiTimeline } from '../api/simulation'
-import { iterateSceneStream } from '../api/core_engine'
+import { initSimulation, stepSimulation, evaluateByReaders, initMultiTimeline } from '../api/simulation'
 import { AlertTriangle } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 
@@ -196,6 +195,7 @@ const startSim = async (config) => {
         story_premise: premise,
         narrative_style: config.narrativeStyle,
         narrative_structure: config.narrativeStructure,
+        total_rounds: config.maxRounds,
         storyline_configs: slConfigs,
         thematic_spine: tSpine
       })
@@ -219,6 +219,7 @@ const startSim = async (config) => {
 
     if (!sid) throw new Error(data.error || '未取得 session_id')
 
+    store.setTimeline([])
     store.setSimulationId(sid)
     totalRounds.value = data.total_rounds || config.maxRounds
     store.setSimulationStatus('running')
@@ -253,29 +254,23 @@ const doStep = async () => {
   store.setTimeline(currentTimeline)
 
   try {
-    await iterateSceneStream({
-      project_id: projectId.value,
-      scene_id: simulationId.value,
-      human_feedback: configState.value?.narrativeDirection || '',
-    }, (event) => {
-      if (event.step === 'reasoning' && event.content) {
-        lastArchitectReasoning.value = event.content
-      } else if (event.step === 'draft' && event.content) {
-        currentItem.content += event.content
-        store.setTimeline([...currentTimeline])
-      } else if (event.step === 'complete') {
-        currentRound.value++
-        addLog(`Round ${currentRound.value} 完成`)
-        if (event.is_completed) {
-          store.setSimulationStatus('completed')
-          stopTimer()
-          addLog('模擬完整結束')
-        }
-      }
-    }, (err) => {
-      throw err
+    const { data } = await stepSimulation({
+      session_id: simulationId.value,
+      director_interventions: { narrative_direction: configState.value?.narrativeDirection || '' }
     })
+    if (!data?.narrative) throw new Error('本輪沒有生成正文')
+    currentItem.content = data.narrative
+    currentItem.key_developments = data.key_developments || []
+    currentRound.value = data.round_num
+    store.setTimeline([...currentTimeline])
+    addLog(`Round ${currentRound.value} 完成`)
+    if (data.is_completed || currentRound.value >= totalRounds.value) {
+      store.setSimulationStatus('completed')
+      stopTimer()
+      addLog('模擬完整結束')
+    }
   } catch (e) {
+    store.setTimeline(currentTimeline.slice(0, -1))
     errorMsg.value = e.message
     addLog(`生成失敗: ${e.message}`, 'error')
   } finally {

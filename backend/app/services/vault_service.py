@@ -29,7 +29,7 @@ class VaultService:
         import re
         # C:\Users\... 或 C:/Users/... → /mnt/c/Users/...
         match = re.match(r'^([A-Za-z]):[/\\](.*)$', vault_path)
-        if match:
+        if match and os.name != "nt" and os.path.isdir("/mnt"):
             drive = match.group(1).lower()
             rest = match.group(2).replace('\\', '/')
             return f"/mnt/{drive}/{rest}"

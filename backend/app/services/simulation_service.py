@@ -1,7 +1,7 @@
 import json
 import asyncio
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List, Dict, Any, Optional, Callable
 from ..utils.logger import get_logger
 from ..repositories.simulation_repository import SimulationRepository
@@ -126,7 +126,7 @@ class SimulationService:
         )
 
         session.status = "COMPLETED"
-        session.updated_at = datetime.utcnow()
+        session.updated_at = datetime.now(timezone.utc)
         self.sim_repo.db.commit()
         return session.id
 
@@ -159,13 +159,14 @@ class SimulationService:
         # 構建 world_context（從圖譜或項目設定）
         world_context = config.get("world_context", "")
         if not world_context:
-            project = self.proj_repo.get_by_id(project_id)
-            if project and project.get("ontology"):
-                ont = project.get("ontology", {})
+            from ..models.project import ProjectManager
+            project = ProjectManager.get_project(project_id)
+            if project and project.ontology:
+                ont = project.ontology
                 if isinstance(ont, dict):
                     entity_types = [t.get("name","") if isinstance(t,dict) else str(t) for t in ont.get("entity_types", [])]
                     world_context = f"世界觀實體類型: {', '.join(entity_types)}"
-                    analysis = ont.get("analysis_summary", "")
+                    analysis = project.analysis_summary
                     if analysis:
                         world_context += f"\n背景: {analysis}"
 
@@ -191,6 +192,8 @@ class SimulationService:
         if not session:
             raise ValueError(f"Session {session_id} not found")
         
+        if session.status == "COMPLETED" or session.current_round_index >= session.total_rounds:
+            raise ValueError("會話已完成")
         round_num = session.current_round_index + 1
         scenario = json.loads(session.scenario_config or "{}")
         scenes = scenario.get("scenes", [])
@@ -226,19 +229,23 @@ class SimulationService:
         # 4. 同步更新 SceneNode (用於 Cockpit 畫布)
         node_id = f"node_{session_id}_{round_num}"
         self.sim_repo.create_scene_node(node_id, {
+            "project_id": session.project_id,
             "base_context": round_result["narrative"],
             "author_intent": scene_cfg.get("suggested_intent", {})
         })
         
         session.profiles = json.dumps(mutation_results["updated_profiles"], ensure_ascii=False)
         session.current_round_index = round_num
-        session.updated_at = datetime.utcnow()
+        if round_num >= session.total_rounds:
+            session.status = "COMPLETED"
+        session.updated_at = datetime.now(timezone.utc)
         self.sim_repo.db.commit()
         
         return {
             "round_num": round_num,
             "narrative": round_result["narrative"],
             "key_developments": round_result["key_developments"],
+            "is_completed": session.status == "COMPLETED",
             "mutations": mutation_results
         }
 
@@ -319,7 +326,7 @@ class SimulationService:
             if existing_rounds:
                 summaries = []
                 for r in existing_rounds[-5:]:
-                    narrative = r.narrative or ""
+                    narrative = r.narrative_summary or ""
                     if narrative:
                         summaries.append(f"第{r.round_num}輪摘要: {narrative[:200]}...")
                 if summaries:
@@ -358,9 +365,11 @@ class SimulationService:
 
         # --- 記錄敘事事件到 Memory Engine ---
         narrative = round_result.get("narrative", "")
+        if not narrative.strip():
+            raise ValueError("沒有生成敘事正文")
         if narrative:
             key_devs = round_result.get("key_developments", [])
-            dev_text = "；".join(key_devs) if key_devs else narrative[:150]
+            dev_text = "；".join(map(str,key_devs)) if key_devs else narrative[:150]
             evt = self.memory.log_event(
                 self.sim_repo.db, session_id,
                 event_type="NARRATIVE_TICK",

@@ -43,18 +43,18 @@ def get_project(project_id: str):
                                     {"name": c.name, "identity": c.identity, "status": c.status} for c in characters]
 
             # 2. 獲取最近一次模擬時間線
-            from ..models.database import SimulationSessionDB
-            session = db.query(SimulationSessionDB).filter_by(project_id=project_id).order_by(SimulationSessionDB.updated_at.desc()).first()
+            from ..models.database import SimulationSessionDB, SimulationRoundDB
+            session = (db.query(SimulationSessionDB)
+                       .filter_by(project_id=project_id)
+                       .filter(SimulationSessionDB.id.in_(db.query(SimulationRoundDB.session_id)))
+                       .order_by(SimulationSessionDB.updated_at.desc()).first())
 
             if session:
-                config = session.scenario_config or {}
-                project.timeline = {
-                    "id": session.id,
-                    "title": config.get("story_premise", "未命名推演"),
-                    "status": session.status,
-                    "current_round": config.get("current_round", 0),
-                    "total_rounds": config.get("total_rounds", 10)
-                }
+                project.timeline = [
+                    {"_id": r.id, "round": r.round_num, "content": r.narrative_summary,
+                     "session_id": session.id, "action_type": "ACT", "key_developments": []}
+                    for r in sim_repo.get_all_rounds(session.id)
+                ]
 
             # 3. 獲取版本歷史
             from ..models.database import CausalNodeDB, CausalEdgeDB
@@ -108,10 +108,56 @@ def list_projects():
 @project_bp.route('/<project_id>', methods=['DELETE'])
 def delete_project(project_id: str):
     """删除项目"""
-    success = ProjectManager.delete_project(project_id)
-    if not success:
-        return jsonify({"success": False, "error": f"项目不存在或删除失败: {project_id}"}), 404
-    return jsonify({"success": True, "message": f"项目已删除: {project_id}"})
+    return _change_project(project_id, deleting=True)
+
+
+def _change_project(project_id, deleting=False, keep_characters=True):
+    import shutil
+    import uuid
+    from pathlib import Path
+    from ..models.database import ChapterDB
+    try:
+        project = ProjectManager.get_project(project_id)
+    except ValueError:
+        project = None
+    if not project or not project_id.startswith("proj_"):
+        return jsonify(success=False, error="找不到專案"), 404
+    folder = Path(ProjectManager._get_project_dir(project_id))
+    saved = folder / "project.json"
+    backup = folder.with_name(".pending-" + uuid.uuid4().hex)
+    original = saved.read_bytes()
+    with SessionLocal() as db:
+        if (project.status == ProjectStatus.GRAPH_BUILDING or db.query(ChapterDB).filter(
+                ChapterDB.project_id == project_id,
+                ChapterDB.status.in_(["uploaded","extracting","ner_done"])).first()):
+            return jsonify(success=False, error="請等待背景工作結束"), 409
+        try:
+            repo = ProjectRepository(db)
+            repo.clear_workspace(project_id, deleting=deleting, keep_characters=keep_characters)
+            if deleting:
+                folder.rename(backup)
+            else:
+                project.graph_id = project.graph_build_task_id = project.error = None
+                project.nodes = project.edges = 0
+                project.versions, project.timeline, project.audit_report = [], [], None
+                if not keep_characters:
+                    project.profiles, project.chars = [], 0
+                project.status = ProjectStatus.ONTOLOGY_GENERATED if project.ontology else ProjectStatus.CREATED
+                row = repo.get_by_id(project_id)
+                if row:
+                    row.status = project.status.value
+                ProjectManager.save_project(project)
+            db.commit()
+        except Exception:
+            db.rollback()
+            if backup.exists():
+                backup.rename(folder)
+            elif not deleting:
+                saved.write_bytes(original)
+            raise
+    if deleting:
+        shutil.rmtree(backup)
+    return jsonify(success=True, data={"project_id":project_id}, message="已刪除" if deleting else "已重置")
 
 
 @project_bp.route('/factions/<project_id>', methods=['GET'])
@@ -156,15 +202,7 @@ def reset_project(project_id: str):
     """
     重置項目：保留人設，清除推演進度
     """
-    keep_characters = request.json.get('keep_characters', True) if request.is_json else True
-    with SessionLocal() as db:
-        repo = ProjectRepository(db)
-        success = repo.reset_project(project_id, keep_characters=keep_characters)
-        if not success:
-            return jsonify({"success": False, "error": f"項目重置失敗: {project_id}"}), 500
-        
-        return jsonify({
-            "success": True, 
-            "message": f"項目已重置: {project_id}",
-            "keep_characters": keep_characters
-        })
+    keep = (request.get_json(silent=True) or {}).get("keep_characters", True)
+    if not isinstance(keep, bool):
+        return jsonify(success=False, error="keep_characters 必須是布林值"), 400
+    return _change_project(project_id, keep_characters=keep)

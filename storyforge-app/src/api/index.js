@@ -80,7 +80,9 @@ export const requestWithRetry = async (requestFn, maxRetries = 3, delay = 1000) 
     try {
       return await requestFn()
     } catch (error) {
-      if (i === maxRetries - 1) throw error
+      // A timed-out write may already have created a project or advanced a round.
+      const status = error.response?.status
+      if (error.config?.method !== 'get' || (status && status < 500) || i === maxRetries - 1) throw error
 
       console.warn(`Request failed, retrying (${i + 1}/${maxRetries})...`)
       await new Promise(resolve => setTimeout(resolve, delay * Math.pow(2, i)))

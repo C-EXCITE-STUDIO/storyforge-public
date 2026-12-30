@@ -71,6 +71,9 @@ def create_app(config_class=Config):
     app.register_blueprint(vault_bp, url_prefix='/api/vault')
     app.register_blueprint(task_bp, url_prefix='/api/task')
     
+    from .api.workspace import workspace
+    app.register_blueprint(workspace)
+
     # 健康检查
     @app.route('/health')
     def health():

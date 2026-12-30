@@ -140,6 +140,9 @@ class DraftingService:
                 
             last_trace = db.query(IterationTraceDB).filter_by(scene_id=scene_id).order_by(IterationTraceDB.iteration_round.desc()).first()
             current_round = (last_trace.iteration_round if last_trace else 0) + 1
+            if last_trace is None:
+                yield {"step":"error","message":"尚未完成初稿"}
+                return
             combined_feedback = f"AI主編：{last_trace.self_critique}\n" + (f"人類：{human_feedback}" if human_feedback else "")
             
             intents = db.query(CharacterIntentDB).filter_by(scene_id=scene_id).all()

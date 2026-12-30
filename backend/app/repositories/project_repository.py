@@ -73,40 +73,36 @@ class ProjectRepository:
         self.db.commit()
         return law
 
-    def reset_project(self, project_id: str, keep_characters: bool = True):
-        """
-        重置項目：刪除模擬數據、章節、圖譜節點等
-        """
-        from ..models.database import (
-            SceneNodeDB, SimulationSessionDB, ChapterDB, 
-            GraphNodeDB, GraphEdgeDB, GraphEventDB,
-            ResearchNodeDB, ResearchEdgeDB, WorldStateDB,
-            CharacterRelationshipDB, IterationTraceDB, CharacterIntentDB
-        )
-
-        # 1. 刪除模擬相關
-        self.db.query(SimulationSessionDB).filter_by(project_id=project_id).delete()
-        self.db.query(SceneNodeDB).filter_by(project_id=project_id).delete()
-        
-        # 2. 刪除故事內容與圖譜
-        self.db.query(ChapterDB).filter_by(project_id=project_id).delete()
-        self.db.query(GraphNodeDB).filter_by(project_id=project_id).delete()
-        self.db.query(GraphEdgeDB).filter_by(project_id=project_id).delete()
-        self.db.query(GraphEventDB).filter_by(project_id=project_id).delete()
-        
-        # 3. 刪除研究數據
-        self.db.query(ResearchNodeDB).filter_by(project_id=project_id).delete()
-        self.db.query(ResearchEdgeDB).filter_by(project_id=project_id).delete()
-        
-        # 4. 刪除動態世界狀態
-        self.db.query(WorldStateDB).filter_by(project_id=project_id).delete()
-        self.db.query(CharacterRelationshipDB).filter_by(project_id=project_id).delete()
-
-        # 更新項目狀態
-        project = self.get_by_id(project_id)
-        if project:
-            project.status = "ONTOLOGY_GENERATED" if keep_characters else "CREATED"
-            project.updated_at = datetime.utcnow()
-        
-        self.db.commit()
-        return True
+    def clear_workspace(self, project_id, *, deleting=False, keep_characters=True):
+        """Purge owned child rows before their parents, never touching external notes."""
+        from sqlalchemy import delete, select
+        from ..models.database import Base
+        tables = Base.metadata.tables
+        sessions = select(tables["simulation_sessions"].c.id).where(
+            tables["simulation_sessions"].c.project_id == project_id)
+        scenes = select(tables["scene_nodes"].c.id).where(
+            tables["scene_nodes"].c.project_id == project_id)
+        lines = select(tables["storylines"].c.id).where(
+            tables["storylines"].c.session_id.in_(sessions))
+        preserve = {"story_projects", "project_hints", "vault_files", "research_nodes",
+                    "research_edges", "motifs", "emotion_nodes", "world_laws", "locations",
+                    "factions", "events", "story_props"}
+        if keep_characters:
+            preserve.add("character_profiles")
+        for table in reversed(Base.metadata.sorted_tables):
+            if table.name == "story_projects" or (not deleting and table.name in preserve):
+                continue
+            cols = table.c
+            if "project_id" in cols:
+                match = cols.project_id == project_id
+            elif "session_id" in cols:
+                match = cols.session_id.in_(sessions)
+            elif "scene_id" in cols:
+                match = cols.scene_id.in_(scenes)
+            elif "storyline_id" in cols:
+                match = cols.storyline_id.in_(lines)
+            else:
+                continue
+            self.db.execute(delete(table).where(match))
+        if deleting:
+            self.db.execute(delete(StoryProjectDB).where(StoryProjectDB.id == project_id))

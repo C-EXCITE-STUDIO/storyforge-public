@@ -341,6 +341,7 @@ async function doSync(direction) {
       const parts = []
       if (r.to_vault) parts.push(`→Vault: ${r.to_vault.synced} synced`)
       if (r.to_graph) parts.push(`→Graph: ${r.to_graph.updated} updated`)
+      if (r.conflicts?.length) parts.push('保留衝突檔案 ' + r.conflicts.length)
       syncStatusText.value = parts.join(' | ') || '完成'
       store.addToast('圖譜同步完成', 'success')
     } else {

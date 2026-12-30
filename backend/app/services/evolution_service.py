@@ -68,7 +68,7 @@ class EvolutionService:
                 logger.info(f"成功持久化 {len(world_mutations)} 項世界變異 (Project: {project_id})")
         
         return {
-            "updated_profiles": updated_profiles,
+            "updated_profiles": profiles,
             "character_mutations": mutation_results.get("character_mutations", []),
             "relationship_changes": rel_changes,
             "world_mutations": world_mutations

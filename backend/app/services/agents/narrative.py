@@ -23,7 +23,7 @@ class NarrativeAgent:
     async def draft(self, author_intent: dict, base_context: str, resolution_result: str, intents: List[CharacterIntentDB], previous_draft: str = "", feedback: str = "") -> str:
         intents_context = "\n".join([f"[{i.character_name} 心理]: {i.inner_monologue}\n[{i.character_name} 行為]: {i.action_intent}" for i in intents])
         system_msg = f"你是頂尖小說家。\n主題：{author_intent.get('theme')}\n基調：{author_intent.get('tone')}\n必含：{author_intent.get('must_include')}\n心理基底：\n{intents_context}\n裁定結果：\n{resolution_result}"
-        user_msg = f"修改意見：{feedback}\n請結合意見輸出正文。" if feedback else "請輸出正文。"
+        user_msg = f"場景：{base_context}\n原稿：{previous_draft}\n修改意見：{feedback}\n請輸出正文。"
         
         res = await async_call_llm(
             system_prompt=system_msg,
@@ -38,7 +38,7 @@ class NarrativeAgent:
     async def draft_stream(self, author_intent: dict, base_context: str, resolution_result: str, intents: List[CharacterIntentDB], previous_draft: str = "", feedback: str = ""):
         intents_context = "\n".join([f"[{i.character_name} 心理]: {i.inner_monologue}\n[{i.character_name} 行為]: {i.action_intent}" for i in intents])
         system_msg = f"你是頂尖小說家。\n主題：{author_intent.get('theme')}\n基調：{author_intent.get('tone')}\n必含：{author_intent.get('must_include')}\n心理基底：\n{intents_context}\n裁定結果：\n{resolution_result}"
-        user_msg = f"修改意見：{feedback}\n請結合意見輸出正文。" if feedback else "請輸出正文。"
+        user_msg = f"場景：{base_context}\n原稿：{previous_draft}\n修改意見：{feedback}\n請輸出正文。"
         
         async for chunk in async_stream_llm(
             system_prompt=system_msg,
@@ -154,6 +154,7 @@ class NarrativeAgent:
 
         user_prompt = f"## 場景設定（第{round_num}輪）\n位置：{scene.get('location', '?')}\n" \
                       f"氛圍：{scene.get('atmosphere', '?')}\n張力：{scene.get('tension_level', 0.5)}\n\n" \
+                      f"## 導演指示\n{scene.get('narrative_direction','')}\n" \
                       f"## 角色行動\n{actions_desc}\n\n" \
                       f"## 前情摘要\n{allocated.get('previous_context', '')}\n\n" \
                       f"## 世界觀\n{allocated.get('world_context', '')}" \
@@ -215,7 +216,8 @@ class NarrativeAgent:
             f"### 原始敘事（需修正）\n{original_narrative}\n\n"
             f"## 場景設定（第{round_num}輪）\n位置：{scene.get('location', '?')}\n"
             f"氛圍：{scene.get('atmosphere', '?')}\n張力：{scene.get('tension_level', 0.5)}\n\n"
-            f"## 角色行動\n{actions_desc}\n\n"
+            f"## 導演指示\n{scene.get('narrative_direction','')}\n" \
+                      f"## 角色行動\n{actions_desc}\n\n"
             f"## 前情摘要\n{allocated.get('previous_context', '')}\n\n"
             f"## 世界觀\n{allocated.get('world_context', '')}"
         )

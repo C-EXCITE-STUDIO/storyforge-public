@@ -65,7 +65,7 @@ class ChapterService:
                 "created_at": c.created_at.isoformat() if c.created_at else None,
                 "updated_at": c.updated_at.isoformat() if c.updated_at else None,
             }
-            for c in chapters
+            for c in chapters if c.status != "deleted"
         ]
 
     def delete_chapter(self, project_id: str, chapter_num: int) -> bool:

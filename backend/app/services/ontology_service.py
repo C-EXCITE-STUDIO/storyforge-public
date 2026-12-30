@@ -31,32 +31,31 @@ class OntologyService:
         project_obj = ProjectManager.create_project(name=project_name)
         project_id = project_obj.project_id
         
-        document_texts = []
-        all_text = ""
-        
-        # 2. 處理文件
-        for file in files:
-            if not file.filename:
-                continue
-                
-            # 保存到文件系統
-            file_info = ProjectManager.save_file_to_project(project_id, file, file.filename)
-            
-            # 提取文本
-            text = FileParser.extract_text(file_info["path"])
-            text = TextProcessor.preprocess_text(text)
-            project_obj.files.append({k:v for k,v in file_info.items() if k != "path"})
-            document_texts.append(text)
-            all_text += f"\n\n=== {file_info['original_filename']} ===\n{text}"
-            
-        if not document_texts:
-            ProjectManager.delete_project(project_id)
-            raise ValueError("沒有成功處理任何文檔，請檢查文件格式")
-            
-        ProjectManager.save_extracted_text(project_id, all_text)
-        
-        # 3. 生成本體
         try:
+            document_texts = []
+            all_text = ""
+
+            # 2. 處理文件
+            for file in files:
+                if not file.filename:
+                    continue
+
+                # 保存到文件系統
+                file_info = ProjectManager.save_file_to_project(project_id, file, file.filename)
+
+                # 提取文本
+                text = FileParser.extract_text(file_info["path"])
+                text = TextProcessor.preprocess_text(text)
+                project_obj.files.append({k:v for k,v in file_info.items() if k != "path"})
+                document_texts.append(text)
+                all_text += f"\n\n=== {file_info['original_filename']} ===\n{text}"
+
+            if not document_texts:
+                raise ValueError("沒有成功處理任何文檔，請檢查文件格式")
+
+            ProjectManager.save_extracted_text(project_id, all_text)
+
+            # 3. 生成本體
             return await self._finish(project_obj, project_id, project_name, document_texts,
                                       simulation_requirement, additional_context, all_text)
         except Exception:
@@ -72,6 +71,8 @@ class OntologyService:
             additional_context=additional_context if additional_context else None
         )
         
+        if not ontology.get("entity_types"):
+            raise ValueError("未生成實體類型")
         # Keep the filesystem metadata and the SQLite foreign key identical.
         from ..models.database import StoryProjectDB
         project_obj.ontology = {k: ontology.get(k, []) for k in ("entity_types", "edge_types")}

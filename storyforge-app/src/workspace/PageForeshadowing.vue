@@ -179,7 +179,7 @@ async function loadForeshadowings() {
 async function loadDensity() {
   if (!projectId.value) return
   try {
-    const res = await fetch(`http://127.0.0.1:5001/api/foreshadowing/density?project_id=${projectId.value}&total_chapters=10`)
+    const res = await fetch(`http://127.0.0.1:5001/api/foreshadowing/density?project_id=${projectId.value}`)
     const data = await res.json()
     if (data.success) {
       density.value = data.data
@@ -193,11 +193,11 @@ async function advance(f, currentState) {
     const res = await fetch('http://127.0.0.1:5001/api/foreshadowing/advance', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: f.id, state: ns }),
+      body: JSON.stringify({ id: f.id, state: ns, project_id: projectId.value }),
     })
     const data = await res.json()
     if (data.success) {
-      await loadForeshadowings()
+      await Promise.all([loadForeshadowings(), loadDensity()])
     } else {
       alert(data.error)
     }
@@ -217,7 +217,7 @@ async function createFS() {
     if (data.success) {
       showCreate.value = false
       newFS.value = { description: '', trigger_condition: '', priority: 'minor', plant_chapter: null, deadline_chapter: null }
-      await loadForeshadowings()
+      await Promise.all([loadForeshadowings(), loadDensity()])
     } else {
       alert(data.error)
     }
