@@ -28,8 +28,26 @@ else:
     # Running from PyInstaller bundle — backend bundled at same level
     sys.path.insert(0, _entry_dir)
 
-from app import create_app
-from app.config import Config
+def watch_desktop(pid):
+    # The one-file bootloader uses a second process. Observe the desktop
+    # directly so a crashed parent cannot leave the local API running.
+    import ctypes
+    import threading
+    from ctypes import wintypes
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    kernel.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    kernel.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+    handle = kernel.OpenProcess(0x00100000, False, pid)
+    if not handle:
+        raise OSError("Desktop process missing")
+
+    def watch():
+        kernel.WaitForSingleObject(handle, 0xFFFFFFFF)
+        os._exit(0)
+
+    threading.Thread(target=watch, daemon=True).start()
 
 
 def main():
@@ -49,12 +67,34 @@ def main():
         home = os.environ.setdefault("STORYFORGE_HOME", os.path.join(os.path.expanduser("~"), ".storyforge"))
         os.makedirs(home, exist_ok=True)
         os.environ.setdefault("DB_PATH", os.path.join(home, "storyforge.db"))
+        # Read only the user's local settings. Do not expand arbitrary
+        # variables or ship credentials in the one-file archive.
+        from dotenv import dotenv_values
+        settings = dotenv_values(os.path.join(home, ".env"), interpolate=False)
+        for key, value in settings.items():
+            if value and key.startswith(("LLM_", "MODEL_T", "WOSHI_")):
+                os.environ.setdefault(key, value)
 
-    # Skip config validation in sidecar mode (LLM key may not be needed for all operations)
+    if sys.platform == "win32" and os.getenv("STORYFORGE_DESKTOP_PID"):
+        watch_desktop(int(os.environ["STORYFORGE_DESKTOP_PID"]))
+
+    # Resolve storage before importing Config and SQLAlchemy.
+    from app import create_app
+    from app.services.timeline_engine import recover_desktop
+    from werkzeug.serving import make_server
+
     app = create_app()
 
+    @app.get("/desktop-ready")
+    def ready():
+        return {"instance": os.getenv("STORYFORGE_INSTANCE")}
+
+    server = make_server("127.0.0.1", port, app, threaded=True)
+    if os.getenv("STORYFORGE_DESKTOP_PID"):
+        recover_desktop()
+
     print(f"[StoryForge Sidecar] Starting on 127.0.0.1:{port}", flush=True)
-    app.run(host='127.0.0.1', port=port, debug=False, threaded=True)
+    server.serve_forever()
 
 
 if __name__ == '__main__':

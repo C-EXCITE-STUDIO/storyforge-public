@@ -1,5 +1,14 @@
 <template>
   <div class="max-w-[1100px] mx-auto p-5">
+    <TimelinePanel v-if="multi" :key="multi.id" :session="multi" :project-id="projectId" @close="leaveMulti" />
+    <div v-else>
+    <div v-if="phase==='idle'" class="flex flex-wrap gap-2 mb-4">
+      <Button variant="outline" :disabled="starting || !projectId" @click="sample">載入《潮汐欠條》三線範例</Button>
+      <select v-if="sessions.length" class="p-2 rounded-md border border-border bg-surface" aria-label="繼續推演" @change="resume($event.target.value)">
+        <option value="">繼續已儲存的推演</option>
+        <option v-for="s in sessions" :key="s.id" :value="s.id">{{ s.structure || 'LINEAR' }} · {{ s.current_round }}/{{ s.total_rounds }} · {{ s.created_at?.slice(0,16) }}</option>
+      </select>
+    </div>
     <!-- Phase: Idle (Config) -->
     <SimConfigForm
       v-if="phase === 'idle'"
@@ -47,6 +56,7 @@
       <p class="text-secondary-foreground text-[13px] mb-4">{{ errorMsg }}</p>
       <Button variant="outline" @click="resetSim">重試</Button>
     </div>
+    </div>
   </div>
 </template>
 
@@ -55,7 +65,9 @@ import { ref, computed, watch, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useProjectStore } from '../store/projectStore'
 import { storeToRefs } from 'pinia'
-import { initSimulation, stepSimulation, evaluateByReaders, initMultiTimeline } from '../api/simulation'
+import TimelinePanel from './components/TimelinePanel.vue'
+import tide from '../../../examples/tide.json'
+import { getSimulationSessions, getSimulationRounds, initSimulation, stepSimulation, evaluateByReaders, initMultiTimeline } from '../api/simulation'
 import { AlertTriangle } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 
@@ -154,6 +166,52 @@ const addLog = (msg, type = 'info') => {
   })
 }
 
+const sessions = ref([])
+const multi = ref(null)
+async function refreshSessions() {
+  if (!projectId.value) return
+  const id = projectId.value
+  try {
+    const { data } = await getSimulationSessions(id)
+    if (id === projectId.value) sessions.value = data.filter(s => s.structure !== 'PRISM')
+  } catch (e) { store.addToast(e.message, 'error') }
+}
+function openMulti(data) {
+  multi.value = { ...data, id: data.session_id || data.id, structure: data.narrative_structure || data.structure }
+}
+function leaveMulti() {
+  multi.value = null
+  refreshSessions()
+}
+async function sample() {
+  starting.value = true
+  try {
+    const { data } = await initMultiTimeline({ ...tide, project_id: projectId.value })
+    openMulti(data)
+  } catch (e) { store.addToast(e.message, 'error') }
+  finally { starting.value = false }
+}
+async function resume(id) {
+  const s = sessions.value.find(item => item.id === id)
+  if (!s) return
+  if (s.engine === 'timeline-v1') return openMulti(s)
+  try {
+    const { data } = await getSimulationRounds(id)
+    store.setTimeline(data.map(r => ({_id:r.id, round:r.round_num, content:r.narrative, key_developments:[]})))
+    store.setSimulationId(id)
+    currentRound.value = s.current_round
+    totalRounds.value = s.total_rounds
+    configState.value = null
+    store.setSimulationStatus(s.status === 'COMPLETED' ? 'completed' : 'running')
+    if (s.status !== 'COMPLETED') startTimer()
+  } catch (e) { store.addToast(e.message, 'error') }
+}
+watch(projectId, () => {
+  multi.value = null
+  sessions.value = []
+  refreshSessions()
+}, { immediate: true })
+
 // --- Simulation Logic ---
 const startSim = async (config) => {
   configState.value = config
@@ -174,7 +232,7 @@ const startSim = async (config) => {
       .map(sl => ({
         title: sl.title,
         era: sl.era,
-        active_characters: sl.active_characters?.length ? sl.active_characters : profiles.value.map(p => p.name || p),
+        active_characters: sl.actors?.trim() ? sl.actors.split(/[,，、]/).map(s => s.trim()).filter(Boolean) : profiles.value.map(p => p.name || p),
         narrative_style: (sl.pov || sl.prose) ? {
           pov: sl.pov || config.narrativeStyle.pov,
           prose: sl.prose || config.narrativeStyle.prose,
@@ -183,7 +241,8 @@ const startSim = async (config) => {
         world_context_override: sl.world_context_override || ''
       }))
 
-    const useMultiTimeline = slConfigs.length > 0 && config.narrativeStructure !== 'LINEAR'
+    const useMultiTimeline = config.narrativeStructure !== 'LINEAR'
+    if (useMultiTimeline && !slConfigs.length) throw new Error('請先新增時間線並填寫名稱')
     let sid, data
 
     if (useMultiTimeline) {
@@ -200,8 +259,8 @@ const startSim = async (config) => {
         thematic_spine: tSpine
       })
       data = res.data?.data || res.data || res
-      sid = data.session_id
-      addLog(`多時間線模式: ${data.narrative_structure}, ${slConfigs.length} 條線`)
+      openMulti(data)
+      return
     } else {
       const res = await initSimulation({
         project_id: projectId.value,
@@ -256,6 +315,8 @@ const doStep = async () => {
   try {
     const { data } = await stepSimulation({
       session_id: simulationId.value,
+      project_id: projectId.value,
+      expected_round: currentRound.value,
       director_interventions: { narrative_direction: configState.value?.narrativeDirection || '' }
     })
     if (!data?.narrative) throw new Error('本輪沒有生成正文')
@@ -290,6 +351,7 @@ const stopSim = () => {
 }
 
 const resetSim = () => {
+  refreshSessions()
   store.setSimulationStatus('idle')
   currentRound.value = 0
   totalRounds.value = 0

@@ -134,8 +134,7 @@ class SimulationService:
                                      project_id: str,
                                      config: dict) -> str:
         """初始化一個交互式模擬會話"""
-        session = self.sim_repo.create_session(project_id, config)
-
+        # Create the row after the expensive scene planning request.
         # 載入角色 profiles（如果前端沒傳）
         profiles = config.get("profiles", [])
         if not profiles:
@@ -177,6 +176,9 @@ class SimulationService:
             config.get("story_premise", config.get("author_intent", "")),
             config.get("total_rounds", config.get("rounds", 5))
         )
+        if not isinstance(scenario,dict) or not scenario.get("scenes"):
+            raise ValueError("場景規劃未完成")
+        session = self.sim_repo.create_session(project_id, config)
         session.scenario_config = json.dumps(scenario, ensure_ascii=False)
         session.profiles = json.dumps(profiles, ensure_ascii=False)
         session.world_context = world_context
@@ -211,9 +213,17 @@ class SimulationService:
             session_id, round_num, scene_cfg, profiles, world_context
         )
         
+        # Finish the network work before acquiring the SQLite writer lock.
+        changes = await self.evolution.mutation_agent.apply_mutations(round_result["narrative"], profiles)
+        # Do not let a second response overwrite a committed round.
+        from ..models.database import SimulationSessionDB
+        if not self.sim_repo.db.query(SimulationSessionDB).filter_by(
+                id=session_id, current_round_index=round_num-1).update(
+                {"current_round_index":round_num}, synchronize_session=False):
+            raise ValueError("另一個請求已完成本輪")
         # 2. 變異結算
         mutation_results = await self.evolution.apply_round_mutations(
-            session.project_id, round_result["narrative"], profiles
+            session.project_id, round_result["narrative"], profiles, mutation_results=changes
         )
         
         # 3. 持久化
@@ -250,65 +260,6 @@ class SimulationService:
         }
 
     # --- Multi-Timeline & What-If ---
-    async def create_what_if_branch(self, 
-                                   session_id: str, 
-                                   parent_round: int, 
-                                   branch_premise: str) -> str:
-        """從指定回合創建一個『如果...』的分支時間線"""
-        session = self.sim_repo.get_session(session_id)
-        if not session: raise ValueError("Session not found")
-        
-        branch_title = f"What-If: {branch_premise[:30]}..."
-        storyline = self.sim_repo.create_storyline(session_id, branch_title, parent_round)
-        
-        # 繼承主線的世界觀與角色列表 (Phase 3)
-        storyline.world_context_override = session.world_context
-        storyline.active_characters = json.loads(session.profiles or "[]")
-        
-        logger.info(f"創建 What-If 分支: {storyline.id} 從輪次 {parent_round}, 前提: {branch_premise}")
-        self.sim_repo.db.commit()
-        return storyline.id
-
-    async def step_storyline_round(self, 
-                                  storyline_id: str, 
-                                  director_interventions: Optional[dict] = None) -> dict:
-        """執行特定故事線的一步演算"""
-        storyline = self.sim_repo.get_storyline(storyline_id)
-        if not storyline: raise ValueError("Storyline not found")
-        
-        session = self.sim_repo.get_session(storyline.session_id)
-        round_num = storyline.current_round_index + 1
-        
-        profiles = json.loads(session.profiles or "[]")
-        world_context = session.world_context or ""
-        # 可以加入 storyline 專屬的 override
-        
-        scene_cfg = {"round": round_num, "focus": storyline.title}
-        if director_interventions:
-            scene_cfg.update(director_interventions)
-            
-        round_result = await self._step_simulation(
-            session.id, round_num, scene_cfg, profiles, world_context
-        )
-        
-        # 持久化故事線回合
-        self.sim_repo.add_storyline_round(storyline_id, {
-            "round_num": round_num,
-            "scene_config": scene_cfg,
-            "actions": round_result["actions"],
-            "narrative": round_result["narrative"],
-            "key_developments": round_result["key_developments"]
-        })
-        
-        storyline.current_round_index = round_num
-        self.sim_repo.db.commit()
-        
-        return {
-            "storyline_id": storyline_id,
-            "round_num": round_num,
-            "narrative": round_result["narrative"]
-        }
-
     async def _step_simulation(self,
                               session_id: str,
                               round_num: int,

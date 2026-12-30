@@ -12,8 +12,8 @@
       <!-- Config Panel -->
       <div class="grid grid-cols-2 gap-3 mt-6">
         <div class="flex flex-col gap-1">
-          <label class="text-xs font-semibold text-muted-foreground">模擬輪次</label>
-          <input v-model.number="config.maxRounds" type="number" min="1" max="20" class="px-3.5 py-2.5 border border-border rounded-md bg-surface-glass/80 text-foreground text-[13px]" />
+          <label class="text-xs font-semibold text-muted-foreground">{{ config.narrativeStructure==='LINEAR' ? '模擬輪次' : '每條時間線的章數' }}</label>
+          <input v-model.number="config.maxRounds" type="number" min="1" max="500" class="px-3.5 py-2.5 border border-border rounded-md bg-surface-glass/80 text-foreground text-[13px]" />
         </div>
         <div class="flex flex-col gap-1">
           <label class="text-xs font-semibold text-muted-foreground">時間跨度（每輪）</label>
@@ -106,6 +106,8 @@
             <input v-model="sl.era" placeholder="時代標籤" class="flex-1 px-2.5 py-1.5 rounded border border-border" />
             <button class="bg-transparent border border-border cursor-pointer px-1" @click="removeStoryline(i)" title="移除">✕</button>
           </div>
+          <input v-model="sl.actors" placeholder="本線角色，以逗號分隔（留空使用全部）" class="w-full p-2 border border-border rounded-md mb-2" />
+          <textarea v-model="sl.world_context_override" placeholder="本線獨有的背景、限制及視角" class="w-full p-2 border border-border rounded-md mb-2"></textarea>
           <div class="flex gap-2">
             <select v-model="sl.pov" class="flex-1 px-2 py-1.5 rounded border border-border">
               <option value="">使用全局 POV</option>

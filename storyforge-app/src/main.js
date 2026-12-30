@@ -36,9 +36,29 @@ async function boot() {
     console.log('[Tauri] Starting sidecar...')
     try {
       const status = await invoke('start_sidecar')
-      console.log('[Sidecar] Started:', status)
+      if (!status.running) throw new Error('引擎未就緒')
+      let recovering = false
+      const monitor = setInterval(async () => {
+        if (recovering) return
+        recovering = true
+        try {
+          if (!await invoke('is_sidecar_alive')) {
+            await invoke('restart_sidecar')
+            window.dispatchEvent(new Event('storyforge-recovered'))
+          }
+        } catch (error) {
+          clearInterval(monitor)
+          window.alert('引擎復原失敗，請重新開啟程式。' + String(error))
+        } finally { recovering = false }
+      }, 5000)
     } catch (err) {
-      console.error('[Sidecar] Failed to start:', err)
+      const root = document.getElementById('app')
+      root.textContent = 'StoryForge 無法啟動。' + String(err)
+      const retry = document.createElement('button')
+      retry.textContent = '再試一次'
+      retry.onclick = () => location.reload()
+      root.appendChild(retry)
+      return
     }
   }
   app.mount('#app')

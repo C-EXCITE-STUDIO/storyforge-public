@@ -56,8 +56,8 @@ export function evaluateByReaders(data) {
     service({ url: '/api/simulation/readers/evaluate', method: 'post', data })
   )
 }
-export function getStorylines(sessionId) {
-  return service({ url: `/api/simulation/multi-timeline/storylines/${sessionId}`, method: 'get' })
+export function getStorylines(sessionId, params) {
+  return service({ url: `/api/simulation/multi-timeline/storylines/${sessionId}`, method: 'get', params })
 }
 
 export function runBatchSimulation(data) {

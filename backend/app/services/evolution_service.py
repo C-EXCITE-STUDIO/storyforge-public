@@ -21,11 +21,12 @@ class EvolutionService:
     async def apply_round_mutations(self, 
                                    project_id: str,
                                    narrative: str, 
-                                   profiles: List[dict]) -> Dict[str, Any]:
+                                   profiles: List[dict], mutation_results=None) -> Dict[str, Any]:
         """結算單輪模擬後的演化效果"""
         
         # 1. 角色成長與狀態更新
-        mutation_results = await self.mutation_agent.apply_mutations(narrative, profiles)
+        if mutation_results is None:
+            mutation_results = await self.mutation_agent.apply_mutations(narrative, profiles)
         
         updated_profiles = []
         for char_mut in mutation_results.get("character_mutations", []):
@@ -37,7 +38,8 @@ class EvolutionService:
                     "status": char_mut.get("status"),
                     "current_motive": char_mut.get("motive")
                 })
-                self.char_repo.log_lifecycle(char_db.id, "MUTATION", f"狀態更新為 {char_mut.get('status')}")
+                # Linear scenes keep their state on the profile and the session.
+                # A CharacterLifecycle row requires a real storyline foreign key.
             
             # 更新內存中的 profiles
             orig = next((p for p in profiles if p.get("name") == name), {})

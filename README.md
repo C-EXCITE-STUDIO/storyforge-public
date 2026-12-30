@@ -2,11 +2,19 @@
 
 **Developer preview · 開發預覽** | Vue 3 · Flask · SQLite · Tauri 2
 
-StoryForge is a local writing workspace for exploring the characters, relationships and events in a manuscript. Its main interface is in Traditional Chinese. The source preview is intended for contributors. There is no supported installer yet.
+StoryForge is a local writing workspace for exploring the characters, relationships and events in a manuscript. Its main interface is in Traditional Chinese. Windows x64 preview builds and source code are available for testing.
 
 StoryForge 讓作者從文稿建立世界觀類型、逐章提取人物與關係，並在本機保存故事資料。先用虛構短文試跑。部分工作台仍在開發，請勿把此預覽版作為唯一的文稿備份。
 
-## 開始試用
+## Windows 0.2.0 開發預覽
+
+從 [GitHub Releases](https://github.com/C-EXCITE-STUDIO/storyforge-public/releases) 選擇 x64 的 EXE 或 MSI，擇一安裝。預覽檔未簽署，可先比對 SHA256SUMS.txt。需要 WebView2。啟動前請確認本機 5001 埠可用。
+
+桌面資料預設存於 `%APPDATA%\com.storyforge.desktop`。可在該目錄另建 `.env`，設定 `LLM_API_KEY`、`LLM_BASE_URL`、`LLM_MODEL_NAME` 及模型分層。參考 [.env.example](.env.example)。環境變數優先，修改後重開程式。密鑰檔為明文，請勿分享資料目錄。
+
+在「模擬」頁載入《潮汐欠條》範例，即可體驗三條時間線、逐線推進、分支改寫及中斷續寫。詳見 [範例流程、測試數據及已知限制](docs/p1-validation.md)。
+
+## 從原始碼試用
 
 使用 Python 3.12、uv 和 Node.js 24。在倉庫根目錄開啟兩個終端。第一個終端負責後端。
 
@@ -39,7 +47,7 @@ npm run dev
 - Vault sync manages descriptions of existing graph nodes under `StoryForge/<project_id>/`. Keep the first two lines intact. Changes on both sides are reported as conflicts. Ordinary Markdown notes supply backlinks. Simulation exports go to `90_模擬輸出/`. Use a disposable Vault for testing.
 - Style checks run locally. Polishing cleans up spacing and repeated punctuation by default. Model-assisted edits require `WOSHI_ENABLE_LLM_POLISH=true` and a compatible style configuration.
 - Project reset clears generated progress while keeping source files and author notes. Deleting removes the local project and its associated database rows. External notes remain. Back up both the project directory and SQLite before testing. They have separate storage and crash recovery is unverified.
-- Desktop file selection and local Git commands require Tauri. Multi-timeline stepping currently shares the interactive simulation engine. Long runs, provider-specific behavior, installers and upgrades need further testing.
+- Desktop file selection and local Git commands require Tauri. Independent timelines use per-line checkpoints. See the [validation notes](docs/p1-validation.md) for recovery limits. Upgrades, uninstall behavior and compatibility across model providers still need wider testing.
 
 ## Windows desktop development
 
@@ -57,9 +65,11 @@ New-Item -ItemType Directory -Force ../src-tauri/binaries
 Copy-Item dist/storyforge-engine.exe ../src-tauri/binaries/storyforge-engine-x86_64-pc-windows-msvc.exe
 cd ../src-tauri
 cargo check --locked
+cd ..
+npm run tauri -- build --bundles nsis,msi
 ~~~
 
-The Windows sidecar and Rust compile check are separate from a complete desktop installation. For desktop model calls, provide configuration through the launch environment. Never embed keys in a binary.
+Installers are written under the Cargo release bundle directory. Never embed a key in a binary or commit a local settings file.
 
 ## Source and contributions
 

@@ -52,7 +52,9 @@ def get_project(project_id: str):
             if session:
                 project.timeline = [
                     {"_id": r.id, "round": r.round_num, "content": r.narrative_summary,
-                     "session_id": session.id, "action_type": "ACT", "key_developments": []}
+                     "session_id": session.id, "action_type": "ACT",
+                     "key_developments": json.loads(r.key_developments or "[]"),
+                     "storyline_id": json.loads(r.scene_config or "{}").get("storyline_id")}
                     for r in sim_repo.get_all_rounds(session.id)
                 ]
 

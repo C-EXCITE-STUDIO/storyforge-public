@@ -205,7 +205,6 @@ class CausalGraphEngine:
                 new_edges.append(edge)
 
             if new_edges:
-                self.db.flush()
                 logger.info(f"CausalEngine: 從第 {round_num} 輪提取了 {len(new_edges)} 條因果邊")
 
             return new_edges

@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, patch
 from offline_fixture import home
 
 from app import create_app
+from app.services import timeline_engine as timelines
 from app.models.database import GraphNodeDB, SessionLocal, StoryProjectDB, engine
 from app.services.agents.narrative import NarrativeAgent
 from app.services.agents.world import WorldAgent
@@ -46,6 +47,156 @@ class WorkspaceTest(unittest.TestCase):
                     "files": (io.BytesIO(b"Ada leaves the station."), "demo.txt"),
                 },
             ).json["data"]["project_id"]
+
+    def start_lines(self, structure="PARALLEL", limit=3):
+        pid = self.make_project()
+        result = self.call(
+            "simulation/multi-timeline/init",
+            dict(
+                project_id=pid,
+                total_rounds=limit,
+                narrative_structure=structure,
+                profiles=[{"name": "North"}, {"name": "South"}],
+                storyline_configs=[
+                    dict(title=name, active_characters=[name]) for name in ("North", "South")
+                ],
+            ),
+        )
+        return pid, result["session_id"], [line["id"] for line in result["storylines"]]
+
+    def test_long_chronology_and_scope(self):
+        pid, sid, (north, south) = self.start_lines(limit=50)
+
+        def generate(ctx):
+            title = ctx["title"]
+            self.assertEqual(ctx["profiles"], [dict(name=title)])
+            self.assertLessEqual(len(ctx["prior_facts"]), 36)
+            self.assertTrue(all(m.startswith(title) for m in ctx["prior_facts"]))
+            return dict(narrative=f"{title} {ctx['round']}", memory=title + " remembers")
+
+        with patch.object(timelines, "generate", side_effect=generate):
+            for i in range(100):
+                result = self.call(
+                    "simulation/multi-timeline/step", dict(session_id=sid, expected_total=i)
+                )
+                self.assertEqual(result["storyline_id"], (north, south)[i % 2])
+                self.assertEqual(result["is_completed"], i == 99)
+            self.call("simulation/multi-timeline/step", dict(session_id=sid), 409)
+        self.assertEqual(len(self.call("simulation/rounds/" + sid)), 100)
+        self.call("simulation/multi-timeline/storylines/" + sid + "?project_id=other", status=404)
+        self.call("simulation/interactive/step", dict(session_id=sid), 409)
+        self.call("project/" + pid + "/reset", {})
+        self.assertEqual(self.call("simulation/rounds/" + sid), [])
+        self.call("simulation/multi-timeline/storylines/" + sid, status=404)
+
+    def test_branch_inherits_only_prefix(self):
+        pid, sid, (north, south) = self.start_lines()
+        with patch.object(
+            timelines,
+            "generate",
+            side_effect=lambda ctx: dict(narrative=ctx["title"], memory=str(ctx["round"])),
+        ) as gen:
+            for i in range(2):
+                timelines.step(dict(session_id=sid, storyline_id=north))
+            child = self.call(
+                "simulation/multi-timeline/what-if",
+                dict(
+                    session_id=sid,
+                    storyline_id=north,
+                    parent_round=1,
+                    branch_premise="alternate",
+                    total_rounds=1,
+                ),
+            )["storyline_id"]
+            result = self.call("simulation/multi-timeline/step-storyline", dict(storyline_id=child))
+            self.assertEqual(gen.call_args.args[0]["prior_facts"], ["1"])
+            self.assertTrue(result["line_completed"])
+            self.assertEqual(result["round_num"], 2)
+            self.assertEqual(len(self.call("simulation/rounds/" + sid)), 2)
+            self.assertEqual([l["current_round"] for l in timelines.inspect_lines(sid)], [2, 0, 2])
+            self.assertEqual(len(timelines.inspect_lines(sid, pid, child)), 2)
+            self.call(
+                "simulation/multi-timeline/step-storyline",
+                dict(session_id=sid, storyline_id=north, expected_round=1),
+                409,
+            )
+
+    def test_schedule(self):
+        for structure, order in (
+            ("NESTED", [0, 0, 1, 1, 1, 1, 0, 0]),
+            ("BRAIDED", [0, 1, 1, 0, 0, 1, 1, 0]),
+        ):
+            _, sid, ids = self.start_lines(structure, 4)
+            with patch.object(timelines, "generate", return_value=dict(narrative="x", memory="y")):
+                self.assertEqual(
+                    [timelines.step(dict(session_id=sid))["storyline_id"] for _ in order],
+                    [ids[i] for i in order],
+                )
+
+    def test_failure_and_draft_replay(self):
+        pid, sid, (line, other) = self.start_lines()
+        data = dict(session_id=sid, storyline_id=line, expected_round=0)
+        endpoint = "simulation/multi-timeline/step-storyline"
+        for failure in (TimeoutError(), {"narrative": ""}):
+            with patch.object(timelines, "generate", side_effect=[failure]):
+                self.call(endpoint, data, 502)
+            self.assertEqual(timelines.inspect_lines(sid)[0]["current_round"], 0)
+
+        def generate(ctx):
+            self.call(endpoint, data, 409)
+            return dict(narrative="preserved", memory="ok")
+
+        with (
+            patch.object(timelines, "generate", side_effect=generate),
+            patch.object(timelines, "commit_step", side_effect=OSError("power loss")),
+        ):
+            with self.assertRaises(OSError):
+                timelines.step(data)
+        engine.dispose()
+        timelines.recover_desktop()
+        self.assertEqual(timelines.inspect_lines(sid)[0]["step_state"], "ready")
+        with patch.object(timelines, "generate") as model:
+            self.assertEqual(self.call(endpoint, data)["narrative"], "preserved")
+            model.assert_not_called()
+        self.call(endpoint, data, 409)
+        self.assertEqual(len(self.call("simulation/rounds/" + sid)), 1)
+
+    def test_stray_brace(self):
+        good = timelines.parse_draft('{"narrative":"文"},"memory":"記"}')
+        self.assertEqual(good, dict(narrative="文", memory="記"))
+        self.assertEqual(timelines.parse_draft('{"narrative":"文","memory":"記",""}'), good)
+        with self.assertRaises(ValueError):
+            timelines.parse_draft('{"narrative":"文"} trailing data')
+
+    def test_linear_round_rollback(self):
+        pid = self.make_project()
+        with (
+            patch(
+                "app.services.agents.director.DirectorAgent.pitch_scenario",
+                new=AsyncMock(return_value={"scenes": [{}]}),
+            ),
+            patch(
+                "app.services.narrative_coordinator.NarrativeCoordinator.draft_narrative",
+                new=AsyncMock(return_value={"narrative": "下雨了。"}),
+            ),
+            patch(
+                "app.services.agents.mutation.MutationAgent.apply_mutations",
+                new=AsyncMock(return_value={}),
+            ),
+        ):
+            sid = self.call(
+                "simulation/interactive/init", dict(project_id=pid, total_rounds=1, profiles=[])
+            )["session_id"]
+            data = dict(session_id=sid, expected_round=0)
+            with patch(
+                "app.repositories.simulation_repository.SimulationRepository.create_scene_node",
+                side_effect=OSError("test interruption"),
+            ):
+                self.call("simulation/interactive/step", data, 500)
+            engine.dispose()
+            self.assertEqual(self.call("simulation/rounds/" + sid), [])
+            self.assertTrue(self.call("simulation/interactive/step", data)["is_completed"])
+            self.call("simulation/interactive/step", data, 409)
 
     def test_interactive_round_export_and_cleanup(self):
         pid = self.make_project()

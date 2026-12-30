@@ -10,6 +10,20 @@ from ..repositories.simulation_repository import SimulationRepository
 from ..repositories.project_repository import ProjectRepository
 from ..repositories.character_repository import CharacterRepository
 from ..services.simulation_service import SimulationService
+from ..services import timeline_engine as timelines
+from sqlalchemy.orm import Session
+from contextlib import contextmanager
+
+
+@contextmanager
+def round_transaction():
+    """Contain legacy repository commits in one outer SQLite transaction."""
+    from ..models.database import engine
+    with engine.begin() as conn:
+        with Session(bind=conn, autoflush=False, join_transaction_mode="rollback_only") as db:
+            yield db
+            db.commit()
+
 from ..services.narrative_coordinator import NarrativeCoordinator
 from ..services.evolution_service import EvolutionService
 from ..services.memory_engine import MemoryEngine
@@ -112,7 +126,7 @@ def init_interactive_simulation():
 
         project_id = data.get('project_id', 'default')
 
-        with SessionLocal() as db:
+        with round_transaction() as db:
             service = get_sim_service(db)
             session_id = _run_await(service.init_interactive_session(project_id, data))
 
@@ -142,7 +156,14 @@ def step_interactive_simulation():
         if not session_id:
             return jsonify({"success": False, "error": "session_id 必填"}), 400
 
-        with SessionLocal() as db:
+        with round_transaction() as db:
+            s = db.get(SimulationSessionDB, session_id)
+            if not s or data.get("project_id", s.project_id) != s.project_id:
+                return jsonify(success=False, error="找不到會話"), 404
+            if s.narrative_structure == "PRISM" or (s.structure_state or {}).get("engine"):
+                return jsonify(success=False, error="請使用對應的推演模式"), 409
+            if s.status == "COMPLETED" or data.get("expected_round", s.current_round_index) != s.current_round_index:
+                return jsonify(success=False, error="會話已推進或完成，請重新整理"), 409
             service = get_sim_service(db)
             result = _run_await(service.step_interactive_round(session_id, director_interventions))
 
@@ -215,101 +236,48 @@ def analyze_narrative():
         return jsonify({"success": False, "error": str(e)}), 500
 
 
-@simulation_bp.route('/multi-timeline/init', methods=['POST'])
+def timeline_request(action):
+    from werkzeug.exceptions import HTTPException
+    try:
+        data=request.get_json(silent=True)
+        if not isinstance(data,dict):
+            return jsonify(success=False,error="需要 JSON 物件"),400
+        return jsonify(success=True,data=action(data))
+    except HTTPException as e:
+        return jsonify(success=False,error=e.description),e.code
+
+
+@simulation_bp.post('/multi-timeline/init')
 def init_multi_timeline():
-    """初始化多時間線會話"""
-    try:
-        data = request.get_json() or {}
-        project_id = data.get('project_id', 'default')
-
-        with SessionLocal() as db:
-            service = get_sim_service(db)
-            session_id = _run_await(service.init_interactive_session(project_id, data))
-            return jsonify({"success": True, "data": {"session_id": session_id}})
-    except Exception as e:
-        logger.error(f"初始化多時間線失敗: {e}", exc_info=True)
-        return jsonify({"success": False, "error": str(e)}), 500
+    return timeline_request(timelines.start)
 
 
-@simulation_bp.route('/multi-timeline/step', methods=['POST'])
+@simulation_bp.post('/multi-timeline/step')
 def step_multi_timeline():
-    """多時間線步進演算 (通用方案暫調用單步)"""
-    try:
-        data = request.get_json() or {}
-        session_id = data.get('session_id')
-        if not session_id:
-            return jsonify({"success": False, "error": "session_id is required"}), 400
-
-        with SessionLocal() as db:
-            service = get_sim_service(db)
-            result = _run_await(service.step_interactive_round(session_id, data.get('director_interventions')))
-            return jsonify({"success": True, "data": result})
-    except Exception as e:
-        logger.error(f"多時間線步進失敗: {e}", exc_info=True)
-        return jsonify({"success": False, "error": str(e)}), 500
+    return timeline_request(timelines.step)
 
 
-@simulation_bp.route('/multi-timeline/what-if', methods=['POST'])
+@simulation_bp.post('/multi-timeline/what-if')
 def create_what_if():
-    """創建 What-If 平行分歧點"""
+    return timeline_request(timelines.branch)
+
+
+@simulation_bp.get('/multi-timeline/storylines/<session_id>')
+def get_session_storylines(session_id):
+    from werkzeug.exceptions import HTTPException
     try:
-        data = request.get_json() or {}
-        session_id = data.get('session_id')
-        parent_round = data.get('parent_round', 0)
-        premise = data.get('branch_premise', '新的分支')
-
-        if not session_id:
-            return jsonify({"success": False, "error": "session_id is required"}), 400
-
-        with SessionLocal() as db:
-            service = get_sim_service(db)
-            storyline_id = _run_await(service.create_what_if_branch(session_id, parent_round, premise))
-            return jsonify({"success": True, "data": {"storyline_id": storyline_id}})
-    except Exception as e:
-        logger.error(f"創建 What-If 失敗: {e}", exc_info=True)
-        return jsonify({"success": False, "error": str(e)}), 500
+        data=timelines.inspect_lines(session_id,request.args.get('project_id'),request.args.get('storyline_id'))
+        return jsonify(success=True,data=data)
+    except HTTPException as e:
+        return jsonify(success=False,error=e.description),e.code
 
 
-@simulation_bp.route('/multi-timeline/storylines/<session_id>', methods=['GET'])
-def get_session_storylines(session_id: str):
-    """獲取會話中所有的時間線/分歧點"""
-    try:
-        from ..models.database import StorylineDB
-        with SessionLocal() as db:
-            storylines = db.query(StorylineDB).filter_by(session_id=session_id).order_by(StorylineDB.created_at).all()
-            return jsonify({
-                "success": True,
-                "data": [
-                    {
-                        "id": s.id,
-                        "title": s.title,
-                        "current_round": s.current_round_index,
-                        "status": s.status,
-                        "created_at": s.created_at.isoformat() if s.created_at else None
-                    } for s in storylines
-                ]
-            })
-    except Exception as e:
-        logger.error(f"獲取故事線失敗: {e}")
-        return jsonify({"success": False, "error": str(e)}), 500
-
-
-@simulation_bp.route('/multi-timeline/step-storyline', methods=['POST'])
+@simulation_bp.post('/multi-timeline/step-storyline')
 def step_specific_storyline():
-    """針對特定故事線進行推演"""
-    try:
-        data = request.get_json() or {}
-        storyline_id = data.get('storyline_id')
-        if not storyline_id:
-            return jsonify({"success": False, "error": "storyline_id is required"}), 400
-
-        with SessionLocal() as db:
-            service = get_sim_service(db)
-            result = _run_await(service.step_storyline_round(storyline_id, data.get('director_interventions')))
-            return jsonify({"success": True, "data": result})
-    except Exception as e:
-        logger.error(f"故事線步進失敗: {e}", exc_info=True)
-        return jsonify({"success": False, "error": str(e)}), 500
+    data=request.get_json(silent=True)
+    if not isinstance(data,dict) or not data.get("storyline_id"):
+        return jsonify(success=False,error="需要時間線 ID"),400
+    return timeline_request(timelines.step)
 
 
 @simulation_bp.route('/causal/<session_id>', methods=['GET'])
@@ -369,7 +337,7 @@ def init_prism_session():
         data = request.get_json() or {}
         project_id = data.get('project_id', 'default')
 
-        with SessionLocal() as db:
+        with round_transaction() as db:
             service = get_sim_service(db)
             session_id = _run_await(service.init_interactive_session(project_id, data))
             return jsonify({"success": True, "data": {"session_id": session_id}})
@@ -410,6 +378,9 @@ def get_project_sessions(project_id: str):
                     "id": s.id,
                     "project_id": s.project_id,
                     "total_rounds": s.total_rounds,
+                    "current_round": s.current_round_index,
+                    "structure": s.narrative_structure,
+                    "engine": (s.structure_state or {}).get("engine"),
                     "status": s.status,
                     "created_at": s.created_at.isoformat() if s.created_at else None
                 } for s in sessions]

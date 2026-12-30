@@ -44,8 +44,10 @@ class VaultWriter:
         filename = f"{session_id}.md"
         filepath = os.path.join(output_dir, filename)
 
-        with open(filepath, 'w', encoding='utf-8') as f:
+        import tempfile
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=output_dir, delete=False) as f:
             f.write(md)
+        os.replace(f.name, filepath)
 
         logger.info(f"已導出模擬會話 {session_id} 到 {filepath}（{len(rounds)} 輪）")
         return filepath

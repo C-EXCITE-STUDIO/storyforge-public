@@ -87,33 +87,3 @@ class SimulationRepository:
         self.db.add(node)
         self.db.commit()
         return node
-
-    # --- Storylines (Multi-Timeline & What-If) ---
-    def get_storyline(self, storyline_id: str) -> Optional[StorylineDB]:
-        return self.db.query(StorylineDB).filter_by(id=storyline_id).first()
-
-    def create_storyline(self, session_id: str, title: str, parent_round_index: int = 0) -> StorylineDB:
-        sl = StorylineDB(
-            id=f"sl_{uuid.uuid4().hex[:8]}",
-            session_id=session_id,
-            title=title,
-            current_round_index=parent_round_index,
-            status="ACTIVE"
-        )
-        self.db.add(sl)
-        self.db.commit()
-        return sl
-
-    def add_storyline_round(self, storyline_id: str, round_data: dict) -> StorylineRoundDB:
-        rnd = StorylineRoundDB(
-            id=f"slr_{uuid.uuid4().hex[:8]}",
-            storyline_id=storyline_id,
-            round_num=round_data.get("round_num"),
-            scene_config=json.dumps(round_data.get("scene_config", {}), ensure_ascii=False),
-            actions=json.dumps(round_data.get("actions", []), ensure_ascii=False),
-            narrative_summary=round_data.get("narrative", ""),
-            key_developments=json.dumps(round_data.get("key_developments", []), ensure_ascii=False)
-        )
-        self.db.add(rnd)
-        self.db.commit()
-        return rnd
