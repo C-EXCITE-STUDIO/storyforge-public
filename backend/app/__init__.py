@@ -73,6 +73,8 @@ def create_app(config_class=Config):
     
     from .api.workspace import workspace
     app.register_blueprint(workspace)
+    from .services.editorial import editor
+    app.register_blueprint(editor)
 
     # 健康检查
     @app.route('/health')

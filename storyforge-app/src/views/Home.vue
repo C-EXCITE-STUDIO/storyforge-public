@@ -11,6 +11,8 @@
     <!-- Header -->
     <div class="flex justify-between items-center mb-6">
       <h2 class="font-display text-3xl">Projects</h2>
+      <BookEditor v-if="editingBook"  @close="editingBook=false" />
+      <Button variant="outline" @click="editingBook=true">全書編輯室</Button>
       <Button @click="showModal = true">+ New Project</Button>
     </div>
 
@@ -143,6 +145,8 @@
 </template>
 
 <script setup>
+import BookEditor from '../workspace/components/BookEditor.vue'
+const editingBook = ref(false)
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { getProjects } from '../api/project'

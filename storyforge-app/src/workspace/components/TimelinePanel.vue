@@ -6,6 +6,8 @@
         <p class="text-xs text-muted-foreground mt-1">{{ session.structure }} · 主線已完成 {{ done }} / {{ session.total_rounds }} 章</p>
       </div>
       <div class="flex gap-2 flex-wrap">
+      <BookEditor v-if="editingBook" :session="session" :project-id="projectId" :lines="lines" @close="editingBook=false" />
+      <Button variant="outline" @click="editingBook=true">全書編輯室</Button>
         <Button variant="outline" @click="refresh" :disabled="busy">重新載入</Button>
         <Button variant="outline" @click="download" :disabled="!rounds.length">下載此線</Button>
         <Button variant="outline" @click="$emit('close')" :disabled="busy">返回配置</Button>
@@ -66,6 +68,8 @@
   </section>
 </template>
 <script setup>
+import BookEditor from './BookEditor.vue'
+const editingBook = ref(false)
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { Button } from '@/components/ui/button'
 import { getStorylines, stepSpecificStoryline, stepMultiTimeline, createWhatIf } from '../../api/simulation'

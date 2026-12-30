@@ -1,6 +1,6 @@
 [package]
 name = "storyforge"
-version = "0.4.0"
+version = "0.5.0"
 description = "StoryForge — 世界觀建模與敘事模擬桌面應用"
 authors = ["StoryForge"]
 license = "AGPL-3.0"
