@@ -231,6 +231,9 @@ const startSim = async (config) => {
       .filter(sl => sl.title)
       .map(sl => ({
         title: sl.title,
+        facts: (sl.facts || '').split('\n').map(x => x.trim()).filter(Boolean),
+        forbidden: (sl.forbidden || '').split('\n').map(x => x.trim()).filter(Boolean),
+        hooks: (sl.hooks || []).map(h => ({ ...h, early_markers: (h.early || '').split(/[,，、]/).map(x=>x.trim()).filter(Boolean), requires: (h.deps || '').split(/[,，、]/).map(x=>x.trim()).filter(Boolean) })),
         era: sl.era,
         active_characters: sl.actors?.trim() ? sl.actors.split(/[,，、]/).map(s => s.trim()).filter(Boolean) : profiles.value.map(p => p.name || p),
         narrative_style: (sl.pov || sl.prose) ? {

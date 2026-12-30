@@ -1,12 +1,14 @@
 """Integration checks. Uses the local offline fixture."""
 
 import io
+import json
 import time
 import unittest
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 from offline_fixture import home
+from audit_continuity import audit
 
 from app import create_app
 from app.services import timeline_engine as timelines
@@ -63,6 +65,91 @@ class WorkspaceTest(unittest.TestCase):
             ),
         )
         return pid, result["session_id"], [line["id"] for line in result["storylines"]]
+
+    def rules_session(self, configs, count=2):
+        return self.call(
+            "simulation/multi-timeline/init",
+            dict(project_id=self.make_project(), total_rounds=count, storyline_configs=configs),
+        )["session_id"]
+
+    def test_causal_order_and_persistent_evidence(self):
+        cfg = json.loads(
+            (Path(__file__).resolve().parents[1] / "examples/tide.json").read_text("utf8")
+        )
+        sid = self.rules_session(cfg["storyline_configs"], 12)
+        ids = [l["id"] for l in timelines.inspect_lines(sid)]
+
+        def author(ctx):
+            c = ctx["continuity"]
+            assert c["facts"]
+            return dict(
+                narrative="海風" + "".join(r["quote"] for r in c["required"]), memory="退潮"
+            )
+
+        with patch.object(timelines, "generate", side_effect=author) as model:
+            for _ in range(33):
+                timelines.step(dict(session_id=sid))
+            self.call("simulation/multi-timeline/step-storyline", dict(storyline_id=ids[0]), 409)
+            self.assertEqual(model.call_count, 33)
+            for i in [2, 1, 0]:
+                res = timelines.step(dict(session_id=sid))
+                self.assertEqual(res["storyline_id"], ids[i])
+                if i < 2:
+                    self.assertEqual(res["causes"][0]["quote"], previous)
+                    self.assertEqual(res["causes"][0]["line"], ids[i + 1])
+                previous = res["evidence"][0]["quote"]
+        engine.dispose()
+        for l in timelines.inspect_lines(sid):
+            self.assertEqual(l["continuity"]["checklist"][0]["state"], "已回收")
+        self.assertEqual(len(self.call("simulation/rounds/" + sid)), 36)
+        with engine.connect() as conn:
+            raw = conn.connection.driver_connection
+            self.assertEqual(audit(raw, sid), [])
+            try:
+                raw.execute(
+                    "UPDATE simulation_rounds SET narrative_summary='' "
+                    "WHERE session_id=? AND round_num=36", (sid,)
+                )
+                self.assertTrue(any("未找到原句" in x for x in audit(raw, sid)))
+            finally:
+                raw.rollback()
+
+    def test_rewrite_once_and_fail_closed(self):
+        hook = dict(id="letter", seed="信封", payoff="寄出", plant=1, due=2, early_markers=["已送達"])
+        sid = self.rules_session([dict(title="port", hooks=[hook], forbidden=["沉船"])])
+        bad = dict(narrative="信封已送達", memory="雨")
+        good = dict(narrative="信封", memory="雨")
+        with patch.object(timelines, "generate", side_effect=[bad, good]) as model:
+            out = timelines.step(dict(session_id=sid))
+            self.assertEqual(model.call_count, 2)
+            self.assertEqual(out["narrative"], "信封")
+        with patch.object(
+            timelines, "generate", return_value=dict(narrative="沉船寄出", memory="雨")
+        ) as model:
+            self.call("simulation/multi-timeline/step", dict(session_id=sid), 422)
+            self.assertEqual(model.call_count, 2)
+        self.assertEqual(len(self.call("simulation/rounds/" + sid)), 1)
+        child = timelines.branch(dict(session_id=sid, branch_premise="退信", parent_round=1))
+        with patch.object(timelines, "generate", return_value=dict(narrative="寄出", memory="雨")):
+            timelines.step(dict(storyline_id=child["storyline_id"]))
+        self.assertEqual(
+            timelines.inspect_lines(sid)[0]["continuity"]["checklist"][0]["state"], "已埋設"
+        )
+
+    def test_invalid_dependencies(self):
+        a = dict(id="a", seed="票", payoff="開門", plant=1, due=2, requires=["b"])
+        b = dict(id="b", seed="燈", payoff="亮起", plant=1, due=2, requires=["a"])
+        pid = self.make_project()
+        for hooks in ([a], [a, b], [b, b], [dict(a, due=1)]):
+            self.call(
+                "simulation/multi-timeline/init",
+                dict(
+                    project_id=pid,
+                    storyline_configs=[dict(title=str(i), hooks=[h]) for i, h in enumerate(hooks)],
+                ),
+                400,
+            )
+        self.assertEqual(self.call("simulation/sessions/" + pid), [])
 
     def test_long_chronology_and_scope(self):
         pid, sid, (north, south) = self.start_lines(limit=50)

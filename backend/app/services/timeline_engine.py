@@ -20,6 +20,7 @@ from ..models.database import (
     StoryProjectDB,
     engine,
 )
+from . import continuity
 
 
 class StepJob(Base):
@@ -200,6 +201,7 @@ def start(data):
             )
             db.add(line)
             specs[line.id] = {"beats": beats, "limit": count}
+        continuity.compile_rules(configs, specs)
         s.structure_state = {"engine": "timeline-v1", "lines": specs}
         db.flush()
         return dict(
@@ -251,6 +253,7 @@ def generate(ctx):
         abort(503, "尚未配置模型")
     instructions = """你是繁體中文長篇小說家。只寫本時間線當前一章。遵守年代、人物視角、物證歸屬和既成事實。
 plan 第一項是本章要發生的事件，後兩項僅供鋪墊，勿提前兌現。直接承接上章，不複述。最後一章完成本線結局。
+continuity.facts 是不可改寫的設定。causes 是已發生的前因，需寫出影響。required 中每個 quote 必須逐字出現在本章正文並真正發生，不能作為猜測或否定。avoid 中的語句不得出現。所有回收都以正文為準。
 只輸出 JSON 物件，narrative 是分段小說正文，不加章名，memory 是 180 字內的本章事件、人物變化與待解伏筆摘要。"""
     with OpenAI(
         api_key=Config.LLM_API_KEY,
@@ -311,6 +314,17 @@ def select_line(db, s, lid):
     ]
     if not active:
         abort(409, "主線已完成")
+    known = continuity.evidence(db, s)
+    active = [l for l in active if describe(db, l)["step_state"] != "running"]
+    active = [
+        l
+        for l in active
+        if not continuity.plan(s.structure_state["lines"][l.id], l.current_round_index + 1, known)[
+            "blocked"
+        ]
+    ]
+    if not active:
+        abort(409, "其餘時間線正在生成或等待前因")
     if s.narrative_structure == "NESTED":
 
         def nested(l):
@@ -330,11 +344,17 @@ def select_line(db, s, lid):
     return min(active, key=lambda l: (l.current_round_index, l.sort_order))
 
 
+class RuleViolation(ValueError):
+    pass
+
+
 def step(data):
     lid = data.get("storyline_id")
     if lid is not None and not isinstance(lid, str):
         abort(400, "無效時間線")
     direction = data.get("director_interventions", {})
+    if not isinstance(direction, dict):
+        abort(400, "本章指示格式錯誤")
     with writer() as db:
         if lid and not data.get("session_id"):
             line = db.get(StorylineDB, lid)
@@ -361,16 +381,39 @@ def step(data):
         job.deadline = time.time() + Config.LLM_TIMEOUT + 20
         ready = bool(job.draft)
         ctx = context(db, s, line, direction)
+        rules = continuity.plan(
+            s.structure_state["lines"][lid], ctx["round"], continuity.evidence(db, s)
+        )
+        if rules["blocked"]:
+            abort(409, "等待前因：" + "、".join(rules["blocked"]))
+        ctx["continuity"] = rules
     if not ready:
         try:
             draft = generate(ctx)
+            if (
+                isinstance(draft, dict)
+                and isinstance(draft.get("narrative"), str)
+                and draft["narrative"].strip()
+            ):
+                issues = continuity.failures(rules, draft["narrative"])
+                if issues:
+                    draft = generate(
+                        {**ctx, "revision": issues, "previous_draft": draft["narrative"][:6000],
+                         "revision_instruction": "上一版已拒收。只修正列出的違規處。將每一個 required.quote 從第一字到最後一字連同標點完整複製為獨立段落，主詞與動作間不准加字。保留其他情節，返回完整 JSON。"}
+                    )
             if not isinstance(draft, dict) or not all(
                 isinstance(draft.get(k), str) and draft[k].strip() for k in ("narrative", "memory")
             ):
                 raise ValueError("empty output")
-        except Exception:
+            issues = continuity.failures(rules, draft["narrative"])
+            if issues:
+                raise RuleViolation("；".join(issues))
+
+        except Exception as exc:
             with writer() as db:
                 db.query(StepJob).filter_by(storyline_id=lid, token=token).update({"deadline": 0})
+            if isinstance(exc, RuleViolation):
+                abort(422, str(exc))
             abort(502, "生成失敗，已保留上一輪，可重試")
         with writer() as db:
             if (
@@ -391,6 +434,11 @@ def commit_step(lid, token):
         line = db.get(StorylineDB, lid)
         s = line.session
         spec = s.structure_state["lines"][lid]
+        checks = continuity.plan(spec, line.current_round_index + 1, continuity.evidence(db, s))
+        if checks["blocked"] or continuity.failures(checks, draft["narrative"]):
+            abort(409, "草稿與本章約束不符，未寫入")
+        draft["evidence"] = checks["required"]
+        draft["causes"] = checks["causes"]
         line.current_round_index += 1
         n = line.current_round_index
         if n >= spec["limit"]:
@@ -400,6 +448,8 @@ def commit_step(lid, token):
             title=line.title,
             era=line.era,
             line_round=n,
+            evidence=draft.get("evidence", []),
+            causes=draft.get("causes", []),
             scene=f"{line.title} · {n}",
         )
         values = dict(
@@ -466,7 +516,14 @@ def branch(data):
                 )
             )
         specs = dict(s.structure_state["lines"])
-        specs[child.id] = dict(parent=parent.id, pivot=pivot, limit=pivot + length, beats=[])
+        specs[child.id] = dict(
+            parent=parent.id,
+            pivot=pivot,
+            limit=pivot + length,
+            beats=[],
+            facts=specs[parent.id].get("facts", []),
+            forbidden=specs[parent.id].get("forbidden", []),
+        )
         s.structure_state = {**s.structure_state, "lines": specs}
         return dict(storyline_id=child.id, parent_round=pivot)
 
@@ -480,12 +537,18 @@ def inspect_lines(sid, pid=None, lid=None):
                 dict(
                     round_num=r.round_num,
                     narrative=r.narrative_summary,
+                    evidence=json.loads(r.scene_config or "{}").get("evidence", []),
+                    causes=json.loads(r.scene_config or "{}").get("causes", []),
                     key_developments=json.loads(r.key_developments),
                 )
                 for r in history(db, line)
             ]
+        known = continuity.evidence(db, s)
         return [
             dict(
+                continuity=continuity.plan(
+                    s.structure_state["lines"][l.id], l.current_round_index + 1, known
+                ),
                 **describe(db, l),
                 **{k: v for k, v in s.structure_state["lines"][l.id].items() if k != "beats"},
             )

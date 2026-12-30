@@ -35,7 +35,14 @@ async function boot() {
     const { invoke } = window.__TAURI__.core
     console.log('[Tauri] Starting sidecar...')
     try {
-      const status = await invoke('start_sidecar')
+      let status
+      try {
+        status = await invoke('start_sidecar')
+      } catch (firstError) {
+        if (await invoke('is_sidecar_alive')) throw firstError
+        await new Promise(resolve => setTimeout(resolve, 1500))
+        status = await invoke('start_sidecar')
+      }
       if (!status.running) throw new Error('引擎未就緒')
       let recovering = false
       const monitor = setInterval(async () => {

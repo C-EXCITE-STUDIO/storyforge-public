@@ -106,6 +106,23 @@
             <input v-model="sl.era" placeholder="時代標籤" class="flex-1 px-2.5 py-1.5 rounded border border-border" />
             <button class="bg-transparent border border-border cursor-pointer px-1" @click="removeStoryline(i)" title="移除">✕</button>
           </div>
+          <details class="mb-3">
+            <summary class="cursor-pointer text-sm">連貫性與伏筆</summary>
+            <p class="text-xs my-2">每行一條。固定設定全程提供給模型，禁用語句按字面檢查。</p>
+            <textarea v-model="sl.facts" placeholder="固定設定" class="w-full p-2 border rounded-md"></textarea>
+            <textarea v-model="sl.forbidden" placeholder="禁用語句" class="w-full p-2 border rounded-md"></textarea>
+            <div v-for="(h,k) in sl.hooks" :key="k" class="grid gap-2 my-2 p-2 border rounded-md">
+              <input v-model="h.id" placeholder="伏筆名稱（各線唯一）" />
+              <label>埋設章 <input type="number" min="1" v-model.number="h.plant" /></label>
+              <input v-model="h.seed" placeholder="埋設時必須出現的原句" />
+              <label>回收章 <input type="number" min="2" v-model.number="h.due" /></label>
+              <input v-model="h.payoff" placeholder="回收時必須出現的原句" />
+              <input v-model="h.deps" placeholder="前因伏筆名稱，以逗號分隔，可留空" />
+              <input v-model="h.early" placeholder="回收前禁用的說法，以逗號分隔，可留空" />
+              <button type="button" @click="sl.hooks.splice(k,1)">移除伏筆</button>
+            </div>
+            <Button variant="outline" @click="sl.hooks.push({plant:1,due:config.maxRounds})">新增回收條件</Button>
+          </details>
           <input v-model="sl.actors" placeholder="本線角色，以逗號分隔（留空使用全部）" class="w-full p-2 border border-border rounded-md mb-2" />
           <textarea v-model="sl.world_context_override" placeholder="本線獨有的背景、限制及視角" class="w-full p-2 border border-border rounded-md mb-2"></textarea>
           <div class="flex gap-2">
@@ -181,7 +198,7 @@ const config = ref({
 })
 
 const addStoryline = () => {
-  config.value.storylineConfigs.push({ title: '', era: '', pov: '', prose: '', active_characters: [] })
+  config.value.storylineConfigs.push({ title: '', era: '', pov: '', prose: '', active_characters: [], hooks: [] })
 }
 
 const removeStoryline = (i) => {

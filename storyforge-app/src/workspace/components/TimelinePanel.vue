@@ -22,14 +22,20 @@
     </div>
     <p v-if="error" role="alert" class="text-red-500 text-sm">{{ error }}</p>
     <template v-if="line">
+      <div v-if="line.continuity?.checklist.length || line.continuity?.facts.length" class="p-3 rounded-lg border border-border text-sm space-y-2">
+        <p v-for="fact in line.continuity.facts" :key="fact">固定設定 · {{ fact }}</p>
+        <p v-for="h in line.continuity.checklist" :key="h.id">{{ h.id }} · 第 {{ h.plant }} → {{ h.due }} 章 · {{ h.state }}　{{ h.proof?.quote }}</p>
+        <p v-if="line.continuity.blocked.length" role="status">等待前因 · {{ line.continuity.blocked.join('、') }}</p>
+        <p v-for="cause in rounds[chapter-1]?.causes" :key="cause.id">前因 · {{ cause.id }} 第 {{ cause.chapter }} 章 · {{ cause.quote }}</p>
+      </div>
       <div class="flex gap-2 flex-wrap">
         <input class="flex-1 min-w-0 border border-border rounded-md bg-transparent px-3" v-model="direction" placeholder="本章指示（可留空）" />
-        <Button @click="next(true)" :disabled="busy || line.status==='COMPLETED' || line.step_state==='running'">
+        <Button @click="next(true)" :disabled="busy || line.continuity?.blocked.length || line.status==='COMPLETED' || line.step_state==='running'">
           {{ busy ? '處理中…' : line.step_state==='ready' ? '復原已生成章節' : '推進此線' }}
         </Button>
         <Button variant="outline" @click="next(false)" :disabled="busy || done>=session.total_rounds">依結構推進</Button>
       </div>
-      <p class="text-xs text-muted-foreground">各線獨立保存記憶。平行模式按順序輪替，編辮模式每輪反向，套娃模式依序進入後反向收束。分支不計入主線。</p>
+      <p class="text-xs text-muted-foreground">各線獨立保存記憶。平行模式按順序輪替，編辮模式每輪反向，套娃模式依序進入後反向收束。前因未完成時自動跳過該線。分支不計入主線。未滿足原句時會額外重寫一次，可能產生費用。</p>
       <div v-if="rounds.length" class="space-y-3">
         <select class="p-2 border border-border rounded-md bg-surface" v-model.number="chapter">
           <option v-for="r in rounds" :key="r.round_num" :value="r.round_num">第 {{ r.round_num }} 章</option>

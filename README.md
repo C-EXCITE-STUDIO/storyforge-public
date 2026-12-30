@@ -1,18 +1,18 @@
 # StoryForge
 
-**Developer preview · 開發預覽** | Vue 3 · Flask · SQLite · Tauri 2
+**StoryForge 0.3.0 · Windows x64** | Vue 3 · Flask · SQLite · Tauri 2
 
-StoryForge is a local writing workspace for exploring the characters, relationships and events in a manuscript. Its main interface is in Traditional Chinese. Windows x64 preview builds and source code are available for testing.
+StoryForge is a local writing workspace for exploring the characters, relationships and events in a manuscript. Its main interface is in Traditional Chinese. Windows x64 builds and source code are available for testing.
 
-StoryForge 讓作者從文稿建立世界觀類型、逐章提取人物與關係，並在本機保存故事資料。先用虛構短文試跑。部分工作台仍在開發，請勿把此預覽版作為唯一的文稿備份。
+StoryForge 讓作者從文稿建立世界觀類型、逐章提取人物與關係，並在本機保存故事資料。先用虛構短文試跑。部分工作台仍在開發，請勿把本程式作為唯一的文稿備份。
 
-## Windows 0.2.0 開發預覽
+## Windows 0.3.0
 
-從 [GitHub Releases](https://github.com/C-EXCITE-STUDIO/storyforge-public/releases) 選擇 x64 的 EXE 或 MSI，擇一安裝。預覽檔未簽署，可先比對 SHA256SUMS.txt。需要 WebView2。啟動前請確認本機 5001 埠可用。
+從 [GitHub Releases](https://github.com/C-EXCITE-STUDIO/storyforge-public/releases) 選擇 x64 的 EXE 或 MSI，擇一安裝。安裝檔未簽署，請先比對 SHA256SUMS-0.3.0.txt。需要 WebView2。啟動前請確認本機 5001 埠可用。
 
 桌面資料預設存於 `%APPDATA%\com.storyforge.desktop`。可在該目錄另建 `.env`，設定 `LLM_API_KEY`、`LLM_BASE_URL`、`LLM_MODEL_NAME` 及模型分層。參考 [.env.example](.env.example)。環境變數優先，修改後重開程式。密鑰檔為明文，請勿分享資料目錄。
 
-在「模擬」頁載入《潮汐欠條》範例，即可體驗三條時間線、逐線推進、分支改寫及中斷續寫。詳見 [範例流程、測試數據及已知限制](docs/p1-validation.md)。
+在「模擬」頁載入《潮汐欠條》範例，即可體驗三條時間線、逐線推進、分支改寫及中斷續寫。第十一章埋下三項伏筆，第十二章依 2008 → 1972 → 1936 的順序回收。自訂時間線可指定固定設定、禁用詞、埋設與回收原句、前因及回收前禁用語句。詳見 [操作、測試與限制](docs/p2-validation.md) 及 [上一版驗收](docs/p1-validation.md)。
 
 ## 從原始碼試用
 
