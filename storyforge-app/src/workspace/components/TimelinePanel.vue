@@ -22,6 +22,12 @@
     </div>
     <p v-if="error" role="alert" class="text-red-500 text-sm">{{ error }}</p>
     <template v-if="line">
+      <details v-if="line.ledger" open class="rounded-lg border border-border p-3 text-sm space-y-2">
+        <summary class="cursor-pointer font-medium">語義審稿 · 本線最新狀態</summary>
+        <p class="text-xs text-muted-foreground">模型依引文推斷，請核對原文。自動發現的線索不會鎖定章序。每次推進含重試最多六次模型請求。</p>
+        <p v-for="p in line.ledger.people" :key="p.name"><strong>{{ p.name }}</strong> · 第 {{ p.chapter }} 章　{{ p.state }}<br />「{{ p.quote }}」</p>
+        <p v-for="h in line.ledger.open" :key="h.label">未解 · 第 {{ h.chapter }} 章 · {{ h.label }}　「{{ h.quote }}」</p>
+      </details>
       <div v-if="line.continuity?.checklist.length || line.continuity?.facts.length" class="p-3 rounded-lg border border-border text-sm space-y-2">
         <p v-for="fact in line.continuity.facts" :key="fact">固定設定 · {{ fact }}</p>
         <p v-for="h in line.continuity.checklist" :key="h.id">{{ h.id }} · 第 {{ h.plant }} → {{ h.due }} 章 · {{ h.state }}　{{ h.proof?.quote }}</p>
@@ -40,6 +46,12 @@
         <select class="p-2 border border-border rounded-md bg-surface" v-model.number="chapter">
           <option v-for="r in rounds" :key="r.round_num" :value="r.round_num">第 {{ r.round_num }} 章</option>
         </select>
+        <div v-if="review" class="text-sm space-y-2">
+          <p v-for="p in review.states" :key="p.name">本章 · {{ p.name }} · {{ p.state }}　「{{ p.quote }}」</p>
+          <p v-for="h in review.seeds" :key="h.label">發現 · {{ h.label }}　「{{ h.quote }}」</p>
+          <p v-for="h in review.resolved" :key="h.label">回應第 {{ h.planted }} 章 · {{ h.label }}　「{{ h.quote }}」</p>
+          <p v-for="r in review.revisions" :key="r">初稿已重寫 · {{ r }}</p>
+        </div>
         <article class="whitespace-pre-wrap font-serif leading-loose max-h-[50vh] overflow-auto px-3">{{ rounds[chapter-1]?.narrative }}</article>
         <details class="p-3 border border-border rounded-lg">
           <summary class="cursor-pointer">從第 {{ chapter }} 章建立「假如」分支</summary>
@@ -62,6 +74,7 @@ const props = defineProps({ session: { type: Object, required: true }, projectId
 defineEmits(['close'])
 const lines = ref([]), rounds = ref([]), selected = ref(''), chapter = ref(0)
 const direction = ref(''), premise = ref(''), busy = ref(false), error = ref('')
+const review = computed(() => rounds.value[chapter.value - 1]?.review)
 const line = computed(() => lines.value.find(l => l.id === selected.value))
 const done = computed(() => lines.value.reduce((sum,l) => sum + (l.parent ? 0 : l.current_round),0))
 const base = () => ({ session_id: props.session.id, project_id: props.projectId })

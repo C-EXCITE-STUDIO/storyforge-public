@@ -3,7 +3,8 @@
     <TimelinePanel v-if="multi" :key="multi.id" :session="multi" :project-id="projectId" @close="leaveMulti" />
     <div v-else>
     <div v-if="phase==='idle'" class="flex flex-wrap gap-2 mb-4">
-      <Button variant="outline" :disabled="starting || !projectId" @click="sample">載入《潮汐欠條》三線範例</Button>
+      <Button variant="outline" :disabled="starting || !projectId" @click="sample()">載入《潮汐欠條》三線範例</Button>
+      <label class="flex items-center gap-2 text-sm"><input type="checkbox" v-model="sampleReview" />範例開啟語義審稿（額外模型費用）</label>
       <select v-if="sessions.length" class="p-2 rounded-md border border-border bg-surface" aria-label="繼續推演" @change="resume($event.target.value)">
         <option value="">繼續已儲存的推演</option>
         <option v-for="s in sessions" :key="s.id" :value="s.id">{{ s.structure || 'LINEAR' }} · {{ s.current_round }}/{{ s.total_rounds }} · {{ s.created_at?.slice(0,16) }}</option>
@@ -183,10 +184,14 @@ function leaveMulti() {
   multi.value = null
   refreshSessions()
 }
+const sampleReview = ref(false)
 async function sample() {
   starting.value = true
   try {
-    const { data } = await initMultiTimeline({ ...tide, project_id: projectId.value })
+    const { data } = await initMultiTimeline({
+      ...tide, project_id: projectId.value,
+      storyline_configs: tide.storyline_configs.map(sl => ({ ...sl, semantic_review: sampleReview.value }))
+    })
     openMulti(data)
   } catch (e) { store.addToast(e.message, 'error') }
   finally { starting.value = false }
@@ -231,6 +236,7 @@ const startSim = async (config) => {
       .filter(sl => sl.title)
       .map(sl => ({
         title: sl.title,
+        semantic_review: !!sl.semanticReview,
         facts: (sl.facts || '').split('\n').map(x => x.trim()).filter(Boolean),
         forbidden: (sl.forbidden || '').split('\n').map(x => x.trim()).filter(Boolean),
         hooks: (sl.hooks || []).map(h => ({ ...h, early_markers: (h.early || '').split(/[,，、]/).map(x=>x.trim()).filter(Boolean), requires: (h.deps || '').split(/[,，、]/).map(x=>x.trim()).filter(Boolean) })),

@@ -27,15 +27,11 @@ export function initMultiTimeline(data) {
 }
 
 export function stepMultiTimeline(data) {
-  return requestWithRetry(() =>
-    service({ url: '/api/simulation/multi-timeline/step', method: 'post', data })
-  )
+  return service({ url: '/api/simulation/multi-timeline/step', method: 'post', data, timeout: 1800000 })
 }
 
 export function stepSpecificStoryline(data) {
-  return requestWithRetry(() =>
-    service({ url: '/api/simulation/multi-timeline/step-storyline', method: 'post', data })
-  )
+  return service({ url: '/api/simulation/multi-timeline/step-storyline', method: 'post', data, timeout: 1800000 })
 }
 export function getCausalGraph(sessionId) {
   return service({

@@ -109,6 +109,8 @@
           <details class="mb-3">
             <summary class="cursor-pointer text-sm">連貫性與伏筆</summary>
             <p class="text-xs my-2">每行一條。固定設定全程提供給模型，禁用語句按字面檢查。</p>
+            <label class="flex gap-2 items-center"><input type="checkbox" v-model="sl.semanticReview" />語義審稿與人物追蹤（需指定角色）</label>
+            <p class="text-xs">開啟後每章另用同一模型核對人物與伏筆，含審稿及重試單次推進最多六次請求。判斷可能有誤，請對照引文。</p>
             <textarea v-model="sl.facts" placeholder="固定設定" class="w-full p-2 border rounded-md"></textarea>
             <textarea v-model="sl.forbidden" placeholder="禁用語句" class="w-full p-2 border rounded-md"></textarea>
             <div v-for="(h,k) in sl.hooks" :key="k" class="grid gap-2 my-2 p-2 border rounded-md">

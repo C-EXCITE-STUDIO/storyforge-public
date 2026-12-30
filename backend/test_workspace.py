@@ -72,6 +72,83 @@ class WorkspaceTest(unittest.TestCase):
             dict(project_id=self.make_project(), total_rounds=count, storyline_configs=configs),
         )["session_id"]
 
+    def test_review_priority_and_blank_lines(self):
+        sr = timelines.story_review
+        pending = dict(open=[dict(label=x, chapter=i+1) for i, x in enumerate("abcd")])
+        self.assertEqual(sr.priorities(pending, 6, 12), ["a", "b"])
+        self.assertEqual(sr.priorities(pending, 12, 12), list("abcd"))
+        result = dict(states=[], seeds=[dict(label="紙", quote="水\n紙")], resolved=[], conflicts=[])
+        checked = sr.check(result, dict(ledger=dict(open=[], people=[]), facts=[], text="水\n\n紙"))
+        self.assertEqual(checked["seeds"][0]["quote"], "水\n\n紙")
+
+    def test_model_rate_limit(self):
+        import httpx
+        sid = self.rules_session([dict(title="港口")])
+        request = httpx.Request("POST", "https://example.invalid")
+        error = timelines.RateLimitError("limited", response=httpx.Response(429, request=request), body=None)
+        with patch.object(timelines, "generate", side_effect=error) as model:
+            self.call("simulation/multi-timeline/step", dict(session_id=sid), 429)
+            model.assert_called_once()
+        self.assertEqual(timelines.inspect_lines(sid)[0]["current_round"], 0)
+
+    def test_semantic_branch_and_rewrite(self):
+        cfg = dict(title="港口", semantic_review=True, active_characters=["季容"],
+                   facts=["季容失語"])
+        sid = self.rules_session([cfg])
+        bad = dict(narrative="季容唱起童謠。", memory="唱歌")
+        seed = dict(narrative="季容寫字。筆管裡藏著紙。", memory="紙")
+        end = dict(narrative="紙上是欠條。", memory="欠條")
+        empty = dict(states=[], seeds=[], resolved=[], conflicts=[])
+        conflict = dict(empty, conflicts=[dict(prior="季容失語", quote="唱起童謠", reason="失語")])
+        planted = dict(empty, states=[dict(name="季容", state="持筆", quote="季容寫字")],
+                       seeds=[dict(label="紙", quote="筆管裡藏著紙")])
+        paid = dict(empty, resolved=[dict(label="紙", quote="紙上是欠條")])
+        with patch.object(timelines, "generate", side_effect=[bad, seed, end]), patch.object(
+            timelines, "request_json", side_effect=[conflict, planted, paid]
+        ) as model:
+            first = timelines.step(dict(session_id=sid))
+            self.assertIn("唱起童謠", first["review"]["revisions"][0])
+            second = timelines.step(dict(session_id=sid))
+            self.assertEqual(second["review"]["resolved"][0]["planted"], 1)
+            self.assertEqual(model.call_args.args[1]["ledger"]["people"][0]["state"], "持筆")
+        engine.dispose()
+        child = timelines.branch(dict(session_id=sid, parent_round=1, branch_premise="紙不見了"))
+        with engine.connect() as conn:
+            self.assertEqual(audit(conn.connection.driver_connection, sid), [])
+        main, branch = timelines.inspect_lines(sid)
+        self.assertEqual(main["ledger"]["open"], [])
+        self.assertEqual(branch["ledger"]["open"][0]["label"], "紙")
+        saved = timelines.inspect_lines(sid, lid=child["storyline_id"])
+        self.assertEqual(saved[0]["review"], first["review"])
+
+    def test_semantic_bad_evidence_never_commits(self):
+        sid = self.rules_session([dict(title="港口", semantic_review=True, active_characters=["甲"])])
+        empty = dict(states=[], seeds=[], resolved=[], conflicts=[])
+        for invalid in [
+            dict(empty, states=[dict(name="乙", state="在船上", quote="船")]),
+            dict(empty, seeds=[dict(label="紙", quote="不存在")]),
+            dict(empty, resolved=[dict(label="紙", quote="船")]),
+            dict(empty, conflicts=[dict(prior="假設定", quote="船", reason="錯")]),
+            {},
+        ]:
+            with patch.object(timelines, "generate", return_value=dict(narrative="船", memory="港口")), patch.object(
+                timelines, "request_json", return_value=invalid
+            ) as model:
+                self.call("simulation/multi-timeline/step", dict(session_id=sid), 502)
+                self.assertEqual(model.call_count, 2)
+            self.assertEqual(timelines.inspect_lines(sid)[0]["current_round"], 0)
+
+    def test_semantic_conflict_twice(self):
+        sid = self.rules_session([dict(title="港口", semantic_review=True,
+                                       active_characters=["甲"], facts=["甲失明"])])
+        bad = dict(states=[], seeds=[], resolved=[],
+                   conflicts=[dict(prior="甲失明", quote="甲看見船", reason="視力")])
+        with patch.object(timelines, "generate", return_value=dict(narrative="甲看見船", memory="船")), patch.object(
+            timelines, "request_json", return_value=bad
+        ):
+            self.call("simulation/multi-timeline/step", dict(session_id=sid), 422)
+        self.assertEqual(timelines.inspect_lines(sid)[0]["ledger"]["people"], [])
+
     def test_causal_order_and_persistent_evidence(self):
         cfg = json.loads(
             (Path(__file__).resolve().parents[1] / "examples/tide.json").read_text("utf8")

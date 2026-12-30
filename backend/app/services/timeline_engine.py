@@ -5,7 +5,7 @@ import time
 from contextlib import contextmanager
 from uuid import uuid4
 
-from openai import OpenAI
+from openai import OpenAI, RateLimitError
 from sqlalchemy import Column, Float, ForeignKey, String, Text, text
 from werkzeug.exceptions import abort
 
@@ -20,7 +20,7 @@ from ..models.database import (
     StoryProjectDB,
     engine,
 )
-from . import continuity
+from . import continuity, story_review
 
 
 class StepJob(Base):
@@ -200,7 +200,10 @@ def start(data):
                 world_context_override=cfg.get("world_context_override", ""),
             )
             db.add(line)
-            specs[line.id] = {"beats": beats, "limit": count}
+            review = cfg.get("semantic_review", False)
+            if type(review) is not bool or (review and not actors):
+                abort(400, "啟用語義審稿需要指定角色")
+            specs[line.id] = {"beats": beats, "limit": count, "semantic_review": review}
         continuity.compile_rules(configs, specs)
         s.structure_state = {"engine": "timeline-v1", "lines": specs}
         db.flush()
@@ -245,6 +248,7 @@ def context(db, s, line, direction):
         prior_facts=memories,
         last_text=rows[-1].narrative_summary[-1800:] if rows else "",
         direction=direction,
+        **({"ledger": story_review.replay(rows)} if spec.get("semantic_review") else {}),
     )
 
 
@@ -254,7 +258,12 @@ def generate(ctx):
     instructions = """你是繁體中文長篇小說家。只寫本時間線當前一章。遵守年代、人物視角、物證歸屬和既成事實。
 plan 第一項是本章要發生的事件，後兩項僅供鋪墊，勿提前兌現。直接承接上章，不複述。最後一章完成本線結局。
 continuity.facts 是不可改寫的設定。causes 是已發生的前因，需寫出影響。required 中每個 quote 必須逐字出現在本章正文並真正發生，不能作為猜測或否定。avoid 中的語句不得出現。所有回收都以正文為準。
+若有 ledger，延續人物狀態，讓變化有過程。逐步處理 open 線索，末章收束。若 priorities 非空，本章以具體行動查明其中每條線索，逐項在正文交代答案與代價。不要再增加謎團或以等待核實拖延。保持時間線設定與強制章序優先，不能提前揭露受保護事件。
 只輸出 JSON 物件，narrative 是分段小說正文，不加章名，memory 是 180 字內的本章事件、人物變化與待解伏筆摘要。"""
+    return request_json(instructions, ctx)
+
+
+def request_json(instructions, ctx):
     with OpenAI(
         api_key=Config.LLM_API_KEY,
         base_url=Config.LLM_BASE_URL,
@@ -344,6 +353,25 @@ def select_line(db, s, lid):
     return min(active, key=lambda l: (l.current_round_index, l.sort_order))
 
 
+def review_draft(ctx, draft):
+    if "ledger" not in ctx:
+        return None
+    payload = dict(ledger=ctx["ledger"], characters=ctx["characters"],
+                   facts=ctx["continuity"]["facts"], text=draft["narrative"])
+    for attempt in range(2):
+        try:
+            result = request_json(story_review.PROMPT, payload)
+            return story_review.check(result, payload)
+        except (KeyError, TypeError, ValueError):
+            if attempt:
+                raise InvalidReview("審稿證據無效")
+            payload["correction"] = "上一份格式或證據無效。請只選本章逐字存在的 6 至 15 字連續短語，不跨行，不換人稱，核對姓名和舊標題。"
+
+
+class InvalidReview(ValueError):
+    pass
+
+
 class RuleViolation(ValueError):
     pass
 
@@ -378,7 +406,7 @@ def step(data):
             job = StepJob(storyline_id=lid)
             db.add(job)
         token = job.token = uuid4().hex
-        job.deadline = time.time() + Config.LLM_TIMEOUT + 20
+        job.deadline = time.time() + Config.LLM_TIMEOUT * (6 if s.structure_state["lines"][lid].get("semantic_review") else 2) + 20
         ready = bool(job.draft)
         ctx = context(db, s, line, direction)
         rules = continuity.plan(
@@ -387,31 +415,42 @@ def step(data):
         if rules["blocked"]:
             abort(409, "等待前因：" + "、".join(rules["blocked"]))
         ctx["continuity"] = rules
+        if "ledger" in ctx:
+            ctx["priorities"] = story_review.priorities(ctx["ledger"], ctx["round"], ctx["limit"])
     if not ready:
         try:
-            draft = generate(ctx)
-            if (
-                isinstance(draft, dict)
-                and isinstance(draft.get("narrative"), str)
-                and draft["narrative"].strip()
-            ):
+            revisions = []
+            for attempt in range(2):
+                draft = generate(dict(ctx))
+                if not isinstance(draft, dict) or not all(
+                    isinstance(draft.get(k), str) and draft[k].strip()
+                    for k in ("narrative", "memory")
+                ):
+                    raise ValueError("empty output")
+                draft = {k: draft[k] for k in ("narrative", "memory")}
                 issues = continuity.failures(rules, draft["narrative"])
-                if issues:
-                    draft = generate(
-                        {**ctx, "revision": issues, "previous_draft": draft["narrative"][:6000],
-                         "revision_instruction": "上一版已拒收。只修正列出的違規處。將每一個 required.quote 從第一字到最後一字連同標點完整複製為獨立段落，主詞與動作間不准加字。保留其他情節，返回完整 JSON。"}
-                    )
-            if not isinstance(draft, dict) or not all(
-                isinstance(draft.get(k), str) and draft[k].strip() for k in ("narrative", "memory")
-            ):
-                raise ValueError("empty output")
-            issues = continuity.failures(rules, draft["narrative"])
-            if issues:
-                raise RuleViolation("；".join(issues))
-
+                if not issues:
+                    review = review_draft(ctx, draft)
+                    if review is not None:
+                        issues = [
+                            f"{x['prior']} ↔ {x['quote']}（{x['reason']}）"
+                            for x in review.pop("conflicts")
+                        ]
+                        draft["review"] = dict(review, revisions=revisions)
+                if not issues:
+                    break
+                if attempt:
+                    raise RuleViolation("；".join(issues))
+                revisions = issues
+                ctx.update(revision=issues, previous_draft=draft["narrative"][:6000],
+                           revision_instruction="上一版已拒收。修正矛盾與違規，將 required.quote 含標點逐字複製為獨立段落。保留其他情節，返回完整 JSON。")
         except Exception as exc:
             with writer() as db:
                 db.query(StepJob).filter_by(storyline_id=lid, token=token).update({"deadline": 0})
+            if isinstance(exc, InvalidReview):
+                abort(502, "模型審稿格式或引文兩次無效，本章未寫入，請重試。")
+            if isinstance(exc, RateLimitError):
+                abort(429, "模型服務限制了請求，已保留上一章。請待額度恢復後再試。")
             if isinstance(exc, RuleViolation):
                 abort(422, str(exc))
             abort(502, "生成失敗，已保留上一輪，可重試")
@@ -437,6 +476,18 @@ def commit_step(lid, token):
         checks = continuity.plan(spec, line.current_round_index + 1, continuity.evidence(db, s))
         if checks["blocked"] or continuity.failures(checks, draft["narrative"]):
             abort(409, "草稿與本章約束不符，未寫入")
+        if spec.get("semantic_review"):
+            review = draft.get("review")
+            try:
+                verified = story_review.check(
+                    dict(review, conflicts=review.get("conflicts", [])),
+                    dict(ledger=story_review.replay(history(db, line)), characters=line.active_characters,
+                         facts=checks["facts"], text=draft["narrative"]),
+                )
+                if verified.pop("conflicts") or any(review[k] != v for k, v in verified.items()):
+                    raise ValueError("inconsistent review")
+            except (KeyError, TypeError, ValueError, AttributeError):
+                abort(409, "草稿缺少有效審稿證據，未寫入")
         draft["evidence"] = checks["required"]
         draft["causes"] = checks["causes"]
         line.current_round_index += 1
@@ -450,6 +501,7 @@ def commit_step(lid, token):
             line_round=n,
             evidence=draft.get("evidence", []),
             causes=draft.get("causes", []),
+            review=draft.get("review"),
             scene=f"{line.title} · {n}",
         )
         values = dict(
@@ -521,6 +573,7 @@ def branch(data):
             pivot=pivot,
             limit=pivot + length,
             beats=[],
+            semantic_review=specs[parent.id].get("semantic_review", False),
             facts=specs[parent.id].get("facts", []),
             forbidden=specs[parent.id].get("forbidden", []),
         )
@@ -537,6 +590,7 @@ def inspect_lines(sid, pid=None, lid=None):
                 dict(
                     round_num=r.round_num,
                     narrative=r.narrative_summary,
+                    review=json.loads(r.scene_config or "{}").get("review"),
                     evidence=json.loads(r.scene_config or "{}").get("evidence", []),
                     causes=json.loads(r.scene_config or "{}").get("causes", []),
                     key_developments=json.loads(r.key_developments),
@@ -546,6 +600,7 @@ def inspect_lines(sid, pid=None, lid=None):
         known = continuity.evidence(db, s)
         return [
             dict(
+                ledger=story_review.replay(history(db, l)) if s.structure_state["lines"][l.id].get("semantic_review") else None,
                 continuity=continuity.plan(
                     s.structure_state["lines"][l.id], l.current_round_index + 1, known
                 ),
