@@ -1,10 +1,18 @@
 # StoryForge
 
-**StoryForge 0.5.0 · Windows x64** | Vue 3 · Flask · SQLite · Tauri 2
+**StoryForge 0.6.0 · Windows x64** | Vue 3 · Flask · SQLite · Tauri 2
 
 StoryForge is a local writing workspace for exploring the characters, relationships and events in a manuscript. Its main interface is in Traditional Chinese. Windows x64 builds and source code are available for testing.
 
 StoryForge 讓作者從文稿建立世界觀類型、逐章提取人物與關係，並在本機保存故事資料。先用虛構短文試跑。部分工作台仍在開發，請勿把本程式作為唯一的文稿備份。
+
+## 故事地圖與骨架再創作
+
+從「全書編輯室」開啟稿件，按「故事地圖」查看分線章序、轉折、伏筆、人物卡及待查排序。可記錄本章目的、指定前因、調整待查權重。書籤和筆記隨工程保存，Ctrl+S 可下載。可選擇啟用一份未加密的本機暫存，請另外保留工程備份。
+
+「骨架再創作」可下載移除故事文字的結構 JSON，也可透過「開啟書稿」重新載入。設定新題材、人物與分批事件，先試寫六章，核對後再續寫。生成會把骨架、新設定及新書標題與摘要傳送至設定的模型，可能按用量收費。請下載新書工程獨立編輯。
+
+詳見 [0.6.0 操作、量化評測與跨題材測試](docs/p5-validation.md)。評測工具衡量引文、結構與版本差異，尚無讀者人氣預測。
 
 ## 全書編輯室
 
@@ -12,9 +20,9 @@ StoryForge 讓作者從文稿建立世界觀類型、逐章提取人物與關係
 
 請主動另存 JSON 保留原稿、工作稿與審讀結果。試修不會寫回推演資料。審讀和模型試修會把相關文字送到設定的模型服務，可能產生費用。詳見 [《潮汐欠條》78 章實測與限制](docs/p4-validation.md)。
 
-## Windows 0.5.0
+## Windows 0.6.0
 
-從 [GitHub Releases](https://github.com/C-EXCITE-STUDIO/storyforge-public/releases) 選擇 x64 的 EXE 或 MSI，擇一安裝。安裝檔未簽署，請先比對 SHA256SUMS-0.5.0.txt。需要 WebView2。啟動前請確認本機 5001 埠可用。
+從 [GitHub Releases](https://github.com/C-EXCITE-STUDIO/storyforge-public/releases) 選擇 x64 的 EXE 或 MSI，擇一安裝。安裝檔未簽署，請先比對 SHA256SUMS-0.6.0.txt。需要 WebView2。啟動前請確認本機 5001 埠可用。
 
 桌面資料預設存於 `%APPDATA%\com.storyforge.desktop`。可在該目錄另建 `.env`，設定 `LLM_API_KEY`、`LLM_BASE_URL`、`LLM_MODEL_NAME` 及模型分層。參考 [.env.example](.env.example)。環境變數優先，修改後重開程式。密鑰檔為明文，請勿分享資料目錄。
 
@@ -55,7 +63,7 @@ npm run dev
 ## Verification and known gaps
 
 - Run the two checks above from `backend`. The offline suite uses temporary files, SQLite and model fixtures. It covers upload rollback, chapter extraction and rebuild, scene draft and approval, interactive simulation, Markdown export, project reset and deletion, four projection steps, causal traversal, hints, style and Vault conflicts.
-- The [route inventory](docs/routes.csv) matches 80 frontend method/path pairs to Flask. Run `python check_routes.py --write` to refresh it. This scan covers literal URLs in Vue and JavaScript. It cannot verify payloads or generated URLs.
+- The [route inventory](docs/routes.csv) matches 81 frontend method/path pairs to Flask. Run `python check_routes.py --write` to refresh it. This scan covers literal URLs in Vue and JavaScript. It cannot verify payloads or generated URLs.
 - Vault sync manages descriptions of existing graph nodes under `StoryForge/<project_id>/`. Keep the first two lines intact. Changes on both sides are reported as conflicts. Ordinary Markdown notes supply backlinks. Simulation exports go to `90_模擬輸出/`. Use a disposable Vault for testing.
 - Style checks run locally. Polishing cleans up spacing and repeated punctuation by default. Model-assisted edits require `WOSHI_ENABLE_LLM_POLISH=true` and a compatible style configuration.
 - Project reset clears generated progress while keeping source files and author notes. Deleting removes the local project and its associated database rows. External notes remain. Back up both the project directory and SQLite before testing. They have separate storage and crash recovery is unverified.

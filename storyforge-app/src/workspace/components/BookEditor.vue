@@ -3,6 +3,10 @@
     <div class="desk" role="dialog" aria-label="全書編輯室" aria-modal="true">
       <header>
         <strong>全書編輯室</strong>
+        <button v-if="chapters.length" :disabled="busy" @click="atlas=!atlas">{{ atlas?'返回書稿':'故事地圖' }}</button>
+        <button v-if="chapters.length" :disabled="busy" @click="toggleCache">{{ caching?'停用暫存':'啟用暫存' }}</button>
+        <button v-if="saved" :disabled="busy" @click="resume">接續暫存</button>
+        <button v-if="saved" :disabled="busy" @click="erase">清除暫存</button>
         <label class="pick">開啟書稿<input type="file" accept=".json,.md,.txt" hidden :disabled="busy" @change="openFile" /></label>
         <button :disabled="busy || !chapters.length" @click="save">另存工程</button>
         <button v-for="fmt in ['epub','docx']" :key="fmt" :disabled="busy || !chapters.length" @click="publish(fmt)">{{ fmt.toUpperCase() }}</button>
@@ -11,9 +15,11 @@
       <div v-if="message" role="status" class="notice">{{ message }}</div>
       <div v-if="!chapters.length" class="empty">
         <small>STORYFORGE　／　編輯與出版</small><h1>把章節讀成一本書</h1>
-        <p>選擇「開啟書稿」載入工程 JSON、純文字，或用 ## 分章的 Markdown。亦可從多時間線推演直接開啟。</p>
+        <p>選擇「開啟書稿」載入匿名骨架、工程 JSON、純文字，或用 ## 分章的 Markdown。亦可從多時間線推演直接開啟。</p>
         <p>改稿獨立於推演存檔。離開前請另存工程，保留原文、審稿與修改。</p>
       </div>
+      <StoryAtlas v-else-if="atlas" :book="book" :pos="pos" :busy="busy" @busy="busy=$event"
+        @update="update" @jump="jump" />
       <div v-else class="spread">
         <aside>
           <input aria-label="書名" v-model="book.title" @input="dirty=true" placeholder="書名" />
@@ -32,6 +38,12 @@
             <button :disabled="busy || !current.undo" @click="swap">撤銷／重做</button>
             <button :disabled="busy || current.original===current.text" @click="replace(current.original)">還原</button>
           </div>
+          <div class="row">
+            <label><input type="checkbox" v-model="current.star" @change="dirty=true"> 書籤</label>
+            <label><input type="checkbox" v-model="current.done" @change="dirty=true"> 已核對</label>
+            <button @click="bookmarks=!bookmarks">{{ bookmarks?'所有章節':'只看書籤' }}</button>
+          </div>
+          <input aria-label="作者筆記" placeholder="給下次寫作的筆記…" v-model="current.note" @input="dirty=true" />
           <h2>{{ current.title }}</h2>
           <textarea v-if="mode==='編輯'" aria-label="章節正文" :disabled="busy" :style="{fontSize:font+'px'}" :value="current.text" @focus="before=current.text" @input="typing" />
           <article v-else ref="paper" :style="{fontSize:font+'px'}">{{ mode==='原稿'?current.original:current.text }}</article>
@@ -99,7 +111,9 @@
   </Teleport>
 </template>
 <script setup>
-import { computed, ref, nextTick, onMounted, onUnmounted } from 'vue'
+import { checkFrame } from '../assessment'
+import StoryAtlas from './StoryAtlas.vue'
+import { computed, ref, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import service from '../../api/index'
 import { getStorylines } from '../../api/simulation'
 
@@ -115,7 +129,7 @@ const size=computed(()=>chapters.value.reduce((s,c)=>s+c.text.length,0))
 const changed=computed(()=>chapters.value.some(c=>c.text!==c.original))
 const analyzed=computed(()=>chapters.value.filter(c=>c.report).length)
 const indices=fn=>chapters.value.map((c,i)=>i).filter(i=>fn(chapters.value[i],i))
-const filtered=computed(()=>indices(c=>(c.title+c.text).includes(search.value)))
+const filtered=computed(()=>indices(c=>(!bookmarks.value||c.star)&&(c.title+c.text+(c.note||'')).includes(search.value)))
 const pending=computed(()=>indices(c=>c.proposal))
 const targets=computed(()=>indices((c,i)=>!c.proposal && c.text===c.original &&
   (book.value.structure?.issues.some(x=>x.chapter===i+1) || ['停滯','重複'].includes(c.report?.pace))))
@@ -138,12 +152,12 @@ function go(i){
 }
 function replace(text){
   const c=current.value
-  c.undo=c.text;c.text=text;c.proposal=null;dirty.value=true
+  c.undo=c.text;c.done=false;c.text=text;c.proposal=null;dirty.value=true
 }
 function swap(){replace(current.value.undo)}
 function typing(e){
   const c=current.value
-  c.undo=before.value;c.text=e.target.value;c.proposal=null;dirty.value=true
+  c.undo=before.value;c.done=false;c.text=e.target.value;c.proposal=null;dirty.value=true
 }
 function instruction(c,i){
   return book.value.structure?.issues.find(x=>x.chapter===i+1)?.fix ||
@@ -156,6 +170,7 @@ async function run(fn){
   finally{busy.value=false}
 }
 function load(b){
+  snapshot()
   if(!b || !Array.isArray(b.chapters)||!b.chapters.length||b.chapters.length>300)throw Error('需要 1 到 300 章')
   if(typeof b.title!=='string'||(b.author!=null && typeof b.author!=='string'))throw Error('書名或作者格式錯誤')
   for(const c of b.chapters){
@@ -171,6 +186,23 @@ function load(b){
   }
   if(b.structure&&!['characters','turns','issues','matches'].every(k=>Array.isArray(b.structure[k])))throw Error('結構資料不完整')
   if(b.structure&&['characters','turns','issues','matches'].some(k=>b.structure[k].some(x=>!x||typeof x!=='object')))throw Error('結構格式錯誤')
+  if(b.weights && (!Array.isArray(b.weights)||b.weights.length!==3||b.weights.some(n=>!Number.isInteger(n)||n<0||n>5)))throw Error('權重格式錯誤')
+  if(b.blueprint){
+    b.blueprint=checkFrame(b.blueprint)
+    if(b.blueprint.length!==b.chapters.length)throw Error('提綱章數不符')
+  }
+  if(b.variant){
+    b.variant.plan=checkFrame(b.variant.plan)
+    const v=b.variant
+    if(typeof v.title!=='string'||typeof v.brief!=='string'||!Array.isArray(v.plan)||!Array.isArray(v.rows)
+      ||v.plan.length!==b.chapters.length||v.rows.length>v.plan.length||v.plan.some((s,i)=>!s||s.n!==i+1)
+      ||v.rows.some((r,i)=>!r||r.n!==i+1||['text','title','beat'].some(k=>typeof r[k]!=='string')))throw Error('新書進度錯誤')
+  }
+  b.chapters.forEach((c,i)=>{
+    if(typeof c.line==='number')c.line=String(c.line)
+    if(typeof c.line!=='string' || (c.depends!=null&&(!Number.isInteger(c.depends)||c.depends<0||c.depends>i)))throw Error('時間線或前因格式錯誤')
+  })
+  caching.value=false;clearTimeout(timer);atlas.value=false;bookmarks.value=false
   book.value=b;alias.value='';search.value='';person.value='';dirty.value=false;tab.value='全書';go(0)
 }
 function safeLeave(){return !dirty.value||confirm('未另存的變更會遺失。仍要離開目前書稿嗎？')}
@@ -181,7 +213,19 @@ async function openFile(e){
   if(f.size>16000000){message.value='檔案超過 16 MB';return}
   await run(async()=>{
     const text=(await f.text()).replace(/\r\n?/g,'\n')
-    if(/\.json$/i.test(f.name))return load(JSON.parse(text))
+    if(/\.json$/i.test(f.name)){
+      const data=JSON.parse(text)
+      if(!Array.isArray(data))return load(data)
+      const blueprint=checkFrame(data)
+      load({title:'匿名骨架',blueprint,chapters:blueprint.map(s=>({
+        title:'第 '+s.n+' 章',line:'線 '+s.lane,depends:s.cause,
+        text:'【章節提綱】人物 '+s.cast.join('、')+' · 張力 '+s.tension+(s.turn?' · 轉折':'')+
+          ' · 埋設 '+s.plant.join('、')+' · 回應 '+s.resolve.join('、')
+      }))})
+      atlas.value=true
+      message.value='已載入匿名骨架，請至「骨架再創作」設定新故事。此書稿只有提綱。'
+      return
+    }
     const parts=text.split(/^##[ \t]+/m),intro=parts.shift()
     if(parts.length && intro.replace(/^# [^\n]*/,'').trim())parts.unshift('序章\n'+intro.replace(/^# [^\n]*/,'').trim())
     const title=intro.match(/^# (.+)$/m)?.[1]||f.name.replace(/\.[^.]+$/,'')
@@ -243,7 +287,59 @@ function publish(format){
     download(blob,book.value.title+'.'+format)
   })
 }
-function warn(e){if(dirty.value){e.preventDefault();e.returnValue=''}}
+const atlas=ref(false),bookmarks=ref(false),caching=ref(false),saved=ref(false)
+const key='storyforge.editor.snapshot.v1'
+let timer,stamp=''
+try{saved.value=!!localStorage.getItem(key)}catch{}
+function jump(i){
+  if(busy.value)return
+  atlas.value=false;bookmarks.value=false;search.value='';go(i)
+}
+function update(fields){Object.assign(book.value,fields);dirty.value=true}
+function snapshot(){
+  if(!caching.value)return
+  try{
+    const old=localStorage.getItem(key)
+    if((old?JSON.parse(old).stamp:'')!==stamp)throw Error()
+    const id=crypto.randomUUID()
+    localStorage.setItem(key,JSON.stringify({stamp:id,book:book.value,pos:pos.value,font:font.value}))
+    stamp=id;saved.value=true
+  }catch{caching.value=false;message.value='暫存衝突、空間不足或儲存不可用，請另存工程。'}
+}
+function toggleCache(){
+  if(caching.value){snapshot();caching.value=false;return}
+  if(!confirm('啟用後將覆蓋唯一的本機暫存，包含未加密的全文及筆記。共用裝置請勿使用。'))return
+  try{stamp=JSON.parse(localStorage.getItem(key)||'{}').stamp||''}catch{message.value='暫存無法讀取';return}
+  caching.value=true;snapshot()
+}
+function resume(){
+  if(!safeLeave())return
+  snapshot()
+  try{
+    const data=JSON.parse(localStorage.getItem(key))
+    load(data.book);stamp=data.stamp;caching.value=true
+    if(Number.isInteger(data.pos)&&chapters.value[data.pos])go(data.pos)
+    font.value=Math.max(15,Math.min(30,Number(data.font)||19))
+    dirty.value=true;message.value='已接續暫存，請另存工程。'
+  }catch{message.value='無法讀取暫存，請從工程檔開啟。'}
+}
+function erase(){
+  if(!confirm('清除本機暫存？已下載的工程不受影響。'))return
+  try{localStorage.removeItem(key);caching.value=false;saved.value=false}catch{message.value='無法清除暫存'}
+}
+watch([book,pos,font],()=>{
+  clearTimeout(timer)
+  if(caching.value)timer=setTimeout(snapshot,600)
+},{deep:true})
+function shortcut(e){
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){
+    e.preventDefault()
+    if(chapters.value.length&&!busy.value)save()
+  }
+}
+onMounted(()=>window.addEventListener('keydown',shortcut))
+onUnmounted(()=>{clearTimeout(timer);snapshot();window.removeEventListener('keydown',shortcut)})
+function warn(e){snapshot();if(dirty.value){e.preventDefault();e.returnValue=''}}
 onMounted(()=>{
   window.addEventListener('beforeunload',warn)
   if(props.session)run(async()=>{
@@ -285,6 +381,8 @@ h3{font-size:16px;margin:18px 0 8px;font-weight:650}
 p{margin:10px 0}
 .notice{background:#f5e5c3;padding:8px 3%}
 .spread{display:grid;grid-template-columns:clamp(190px,19%,320px) 1fr clamp(290px,26%,440px);height:calc(100dvh - 76px)}
+main input[type=checkbox]{width:auto}
+main input[aria-label]{width:100%}
 aside,main{padding:18px;overflow:auto}
 aside{background:#eeefe6;font-size:14px}
 main{padding:18px 5%}

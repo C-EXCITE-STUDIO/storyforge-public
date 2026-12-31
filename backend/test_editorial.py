@@ -20,6 +20,22 @@ class EditorialTest(unittest.TestCase):
         self.assertEqual(r.status_code, status, r.json if r.is_json else r.status)
         return r
 
+    def test_adapt(self):
+        plan = [dict(n=i, lane=1, cast=[1], cause=i-1, turn=False,
+                     tension=2, plant=[], resolve=[]) for i in range(1, 8)]
+        data = dict(plan=plan, previous=["前情"] * 6, brief="描寫人造衛星")
+        row = dict(n=7, title="天線", text="新。" * 60, beat="轉向")
+        plan[0]["text"] = "不應傳送"
+        with patch.object(ed.engine, "request_json", return_value={"chapters": [row]}) as call:
+            self.assertEqual(self.post("adapt", data).json["data"], [row])
+            self.assertNotIn("不應傳送", str(call.call_args))
+            self.assertEqual(call.call_args.args[1]["start"], 7)
+        with patch.object(ed.engine, "request_json", return_value={"chapters": []}) as call:
+            self.post("adapt", data, 502)
+            self.assertEqual(call.call_count, 2)
+        plan[0]["cause"] = 1
+        self.post("adapt", data, 400)
+
     def test_formats(self):
         chapters = [dict(text="一 < 二 & 三\n\n保留空行", title="章一 & 渡口"),
                     dict(text="下一章", title="章二")]
