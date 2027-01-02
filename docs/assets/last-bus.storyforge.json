@@ -1,0 +1,203 @@
+{
+  "title": "末班車",
+  "chapters": [
+    {
+      "text": "末班車還剩一個座位。阿湘答應留給修車的老程。",
+      "title": "留座",
+      "line": "車站",
+      "anchors": [
+        "末班車還剩一個座位"
+      ]
+    },
+    {
+      "text": "陸平敲開車門，捧著一卷剛沖好的底片。山上的放映機正等它。",
+      "title": "底片",
+      "line": "戲院",
+      "anchors": [
+        "陸平敲開車門，捧著一卷剛沖好的底片"
+      ]
+    },
+    {
+      "text": "阿湘沒收車票。她把自己的折凳遞給老程，自己站了一路。",
+      "title": "折凳",
+      "line": "車站",
+      "anchors": [
+        "阿湘沒收車票"
+      ]
+    }
+  ],
+  "lab": {
+    "version": 2,
+    "people": [
+      {
+        "name": "阿湘",
+        "n": 1,
+        "goal": "準點發車並履約",
+        "fear": "乘客失望",
+        "belief": "一諾千金",
+        "limit": "",
+        "facts": "餘一席",
+        "assets": "車票",
+        "quote": "末班車還剩一個座位",
+        "values": [
+          70,
+          50,
+          50,
+          50
+        ]
+      },
+      {
+        "name": "阿湘",
+        "n": 3,
+        "goal": "準點發車並履約",
+        "fear": "乘客失望",
+        "belief": "一諾千金",
+        "limit": "",
+        "facts": "餘一席",
+        "assets": "折凳",
+        "quote": "阿湘沒收車票",
+        "values": [
+          80,
+          60,
+          80,
+          70
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "阿湘",
+        "to": "老程",
+        "quote": "末班車還剩一個座位。阿湘答應留給修車的老程。",
+        "n": 1,
+        "trust": 65
+      }
+    ],
+    "scenes": [
+      {
+        "n": 1,
+        "actor": "阿湘",
+        "context": "末班車只餘一席，有人抱著急送的底片上車。",
+        "causes": [],
+        "purpose": "稀缺迫使選擇",
+        "reveal": "",
+        "roles": "",
+        "pressure": "",
+        "promise": "",
+        "payoff": "",
+        "cost": "",
+        "keep": [
+          "purpose"
+        ],
+        "emotion": -2,
+        "options": [
+          {
+            "title": "先留座",
+            "effects": [
+              3,
+              0,
+              4,
+              -1
+            ],
+            "need": "",
+            "spend": "",
+            "tags": "",
+            "cost": "耽誤放映",
+            "path": []
+          },
+          {
+            "title": "讓送件人上車",
+            "effects": [
+              3,
+              3,
+              -4,
+              3
+            ],
+            "need": "",
+            "spend": "",
+            "tags": "",
+            "cost": "失信",
+            "path": []
+          },
+          {
+            "title": "自己讓座",
+            "effects": [
+              4,
+              -2,
+              4,
+              4
+            ],
+            "need": "",
+            "spend": "折凳",
+            "tags": "",
+            "cost": "一路站立",
+            "path": []
+          }
+        ]
+      },
+      {
+        "n": 3,
+        "actor": "阿湘",
+        "context": "",
+        "causes": [
+          1,
+          2
+        ],
+        "purpose": "以個人代價兌現承諾",
+        "reveal": "",
+        "roles": "",
+        "pressure": "",
+        "promise": "",
+        "payoff": "",
+        "cost": "",
+        "keep": [],
+        "emotion": 3,
+        "options": [
+          {
+            "title": "",
+            "effects": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "need": "",
+            "spend": "",
+            "tags": "",
+            "cost": "",
+            "path": []
+          },
+          {
+            "title": "",
+            "effects": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "need": "",
+            "spend": "",
+            "tags": "",
+            "cost": "",
+            "path": []
+          },
+          {
+            "title": "",
+            "effects": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "need": "",
+            "spend": "",
+            "tags": "",
+            "cost": "",
+            "path": []
+          }
+        ]
+      }
+    ],
+    "undo": []
+  }
+}

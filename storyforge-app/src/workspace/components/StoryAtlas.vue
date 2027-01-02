@@ -74,6 +74,7 @@
       <p v-if="draft">本方案沿用首批生成時的骨架。變更前因後，請另起方案才會採用。</p>
       <label>新書名<input v-model="title" @input="remember"  maxlength="120" :disabled="!!draft"></label>
       <label>重建題材、人物與動機、機制、代價、結局<textarea v-model="brief" @input="remember" maxlength="5000" :disabled="!!draft" style="min-height:220px" placeholder="填寫各線與角色代號的新身份。第一線的主角必須做出什麼抉擇？"></textarea></label>
+      <button v-if="book.lab" :disabled="!!draft" @click="addLocks">加入保留功能與前因</button>
       <button :disabled="!!draft" @click="addStages">加入分批目標欄位</button>
       <p>每行用章號範圍、半形空格和事件描述，例如「1-6 找出異常，暫不揭露原因」。先規劃最後一批才揭露的結果。生成時會再次強調當批目標。</p>
       <p v-if="draft && duplicateTitles(draft.rows).length">重複章名待查 · {{ duplicateTitles(draft.rows).join('、') }}</p>
@@ -93,6 +94,7 @@
 <script setup>
 import { ref,computed } from 'vue'
 import { assess,frame,batchRequest,duplicateTitles } from '../assessment'
+import {elements} from '../decisions'
 import service from '../../api/index'
 const props=defineProps({book:Object,pos:Number,busy:Boolean})
 const emit=defineEmits(['jump','update','busy'])
@@ -101,7 +103,7 @@ const tab=ref('結構'),index=ref(props.pos),turnsOnly=ref(false)
 const active=computed(()=>cs.value[index.value])
 const weights=ref([...(props.book.weights||[3,2,1])])
 const a=computed(()=>assess(props.book,weights.value))
-const plan=computed(()=>props.book.blueprint?.map((s,i)=>({...s,cause:cs.value[i].depends||0}))||frame(props.book))
+const plan=computed(()=>props.book.blueprint?.map((s,i)=>({...s,cause:cs.value[i].depends??s.cause}))||frame(props.book))
 const edges=computed(()=>a.value.links.filter(x=>x.from===index.value||x.to===index.value))
 const decided=computed(()=>a.value.readings.filter(x=>x.verdict!=='未判定'))
 const anchors=computed(()=>a.value.rows.reduce((s,r)=>s+r.anchors.length,0))
@@ -123,6 +125,19 @@ function report(){
 }
 const draft=computed(()=>props.book.variant)
 const title=ref(draft.value?.title||props.book.pitch?.title||''),brief=ref(draft.value?.brief||props.book.pitch?.brief||''),status=ref(''),stop=ref(false)
+function addLocks(){
+  const lines=brief.value.split('\n')
+  for(const s of [...props.book.lab.scenes].sort((a,b)=>a.n-b.n)){
+    const parts=s.keep.filter(k=>s[k]).map(k=>elements[k]+' '+s[k])
+    if(s.causes.length)parts.push('前因章 '+s.causes.join('、'))
+    const row='第 '+s.n+' 章保留 '+parts.join('；')
+    if(parts.length&&!lines.includes(row))lines.push(row)
+  }
+  if(lines.join('\n').length>5000){status.value='超過設定長度，請先精簡保留功能';return}
+  brief.value=lines.join('\n')
+  status.value='已加入，送出前請核對是否包含原作名稱與引文。'
+  remember()
+}
 function addStages(){
   const lines=brief.value.split('\n')
   for(let i=0;i<cs.value.length;i+=6){

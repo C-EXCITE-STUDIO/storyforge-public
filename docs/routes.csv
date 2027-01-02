@@ -15,11 +15,12 @@ POST,/api/core_engine/scene/iterate,匹配,core_engine.js#52
 POST,/api/core_engine/scene/start,匹配,core_engine.js#33
 GET,/api/core_engine/scenes,匹配,core_engine.js#70
 GET,/api/core_engine/scenes/:id,匹配,core_engine.js#80
-POST,/api/editor/adapt,匹配,StoryAtlas.vue#152
-POST,/api/editor/export,匹配,BookEditor.vue#285
-POST,/api/editor/read,匹配,BookEditor.vue#246
-POST,/api/editor/revise,匹配,BookEditor.vue#248
-POST,/api/editor/structure,匹配,BookEditor.vue#247
+POST,/api/editor/adapt,匹配,"NarrativeLab.vue#181, StoryAtlas.vue#152"
+POST,/api/editor/decision,匹配,NarrativeLab.vue#172
+POST,/api/editor/export,匹配,BookEditor.vue#290
+POST,/api/editor/read,匹配,BookEditor.vue#251
+POST,/api/editor/revise,匹配,"BookEditor.vue#253, NarrativeLab.vue#195"
+POST,/api/editor/structure,匹配,BookEditor.vue#252
 POST,/api/foreshadowing/advance,匹配,PageForeshadowing.vue#193
 POST,/api/foreshadowing/create,匹配,PageForeshadowing.vue#211
 GET,/api/foreshadowing/density,匹配,PageForeshadowing.vue#182

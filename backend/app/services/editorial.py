@@ -219,6 +219,7 @@ def adapt(data):
 @editor.post("/adapt", defaults={"action": "adapt"})
 @editor.post("/read", defaults={"action": "read"})
 @editor.post("/structure", defaults={"action": "structure"})
+@editor.post("/decision", defaults={"action": "decision"})
 @editor.post("/revise", defaults={"action": "revise"})
 @editor.post("/export", defaults={"action": "export"})
 def dispatch(action):
@@ -230,7 +231,8 @@ def dispatch(action):
         if action == "export":
             blob, mime = publish(data)
             return Response(blob, mimetype=mime, headers={"Cache-Control": "no-store"})
-        operations = {"adapt": adapt, "read": read_batch, "structure": overview, "revise": revise}
+        from .decision import evaluate
+        operations = {"decision": evaluate, "adapt": adapt, "read": read_batch, "structure": overview, "revise": revise}
         if action not in operations:
             abort(404, "未知編輯操作")
         return jsonify(success=True, data=operations[action](data))
