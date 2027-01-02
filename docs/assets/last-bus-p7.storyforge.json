@@ -1,0 +1,364 @@
+{
+  "title": "末班車",
+  "chapters": [
+    {
+      "text": "末班車還剩一個座位。阿湘答應留給修車的老程。",
+      "title": "留座",
+      "line": "車站",
+      "anchors": [
+        "末班車還剩一個座位"
+      ]
+    },
+    {
+      "text": "陸平敲開車門，捧著一卷剛沖好的底片。山上的放映機正等它。",
+      "title": "底片",
+      "line": "戲院",
+      "anchors": [
+        "陸平敲開車門，捧著一卷剛沖好的底片"
+      ]
+    },
+    {
+      "text": "阿湘沒收車票。她把自己的折凳遞給老程，自己站了一路。",
+      "title": "折凳",
+      "line": "車站",
+      "anchors": [
+        "阿湘沒收車票"
+      ]
+    }
+  ],
+  "lab": {
+    "version": 2,
+    "people": [
+      {
+        "name": "阿湘",
+        "n": 1,
+        "goal": "準點發車並履約",
+        "fear": "乘客失望",
+        "belief": "一諾千金",
+        "limit": "",
+        "facts": "餘一席",
+        "assets": "車票",
+        "quote": "末班車還剩一個座位",
+        "values": [
+          70,
+          50,
+          50,
+          50
+        ]
+      },
+      {
+        "name": "阿湘",
+        "n": 3,
+        "goal": "準點發車並履約",
+        "fear": "乘客失望",
+        "belief": "一諾千金",
+        "limit": "",
+        "facts": "餘一席",
+        "assets": "折凳",
+        "quote": "阿湘沒收車票",
+        "values": [
+          80,
+          60,
+          80,
+          70
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "阿湘",
+        "to": "老程",
+        "quote": "末班車還剩一個座位。阿湘答應留給修車的老程。",
+        "n": 1,
+        "trust": 65
+      }
+    ],
+    "scenes": [
+      {
+        "n": 1,
+        "actor": "阿湘",
+        "context": "末班車只餘一席，有人抱著急送的底片上車。",
+        "causes": [],
+        "purpose": "稀缺迫使選擇",
+        "reveal": "",
+        "roles": "",
+        "pressure": "",
+        "promise": "",
+        "payoff": "",
+        "cost": "",
+        "keep": [
+          "purpose"
+        ],
+        "emotion": -2,
+        "options": [
+          {
+            "title": "先留座",
+            "effects": [
+              3,
+              0,
+              4,
+              -1
+            ],
+            "need": "",
+            "spend": "",
+            "tags": "",
+            "cost": "耽誤放映",
+            "path": []
+          },
+          {
+            "title": "讓送件人上車",
+            "effects": [
+              3,
+              3,
+              -4,
+              3
+            ],
+            "need": "",
+            "spend": "",
+            "tags": "",
+            "cost": "失信",
+            "path": []
+          },
+          {
+            "title": "自己讓座",
+            "effects": [
+              4,
+              -2,
+              4,
+              4
+            ],
+            "need": "",
+            "spend": "折凳",
+            "tags": "",
+            "cost": "一路站立",
+            "path": []
+          }
+        ]
+      },
+      {
+        "n": 3,
+        "actor": "阿湘",
+        "context": "",
+        "causes": [
+          1,
+          2
+        ],
+        "purpose": "以個人代價兌現承諾",
+        "reveal": "",
+        "roles": "",
+        "pressure": "",
+        "promise": "",
+        "payoff": "",
+        "cost": "",
+        "keep": [],
+        "emotion": 3,
+        "options": [
+          {
+            "title": "",
+            "effects": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "need": "",
+            "spend": "",
+            "tags": "",
+            "cost": "",
+            "path": []
+          },
+          {
+            "title": "",
+            "effects": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "need": "",
+            "spend": "",
+            "tags": "",
+            "cost": "",
+            "path": []
+          },
+          {
+            "title": "",
+            "effects": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "need": "",
+            "spend": "",
+            "tags": "",
+            "cost": "",
+            "path": []
+          }
+        ]
+      }
+    ],
+    "undo": []
+  },
+  "forge": {
+    "title": "末班車 · 加映",
+    "frame": {
+      "name": "末班車 · 承諾與代價",
+      "plan": [
+        {
+          "n": 1,
+          "lane": 1,
+          "cast": [],
+          "turn": false,
+          "tension": 0,
+          "plant": [],
+          "resolve": [],
+          "cause": 0
+        },
+        {
+          "n": 2,
+          "lane": 2,
+          "cast": [],
+          "turn": false,
+          "tension": 0,
+          "plant": [],
+          "resolve": [],
+          "cause": 0
+        },
+        {
+          "n": 3,
+          "lane": 1,
+          "cast": [],
+          "turn": false,
+          "tension": 0,
+          "plant": [],
+          "resolve": [],
+          "cause": 0
+        }
+      ],
+      "scenes": [
+        {
+          "n": 1,
+          "causes": []
+        },
+        {
+          "n": 2,
+          "causes": []
+        },
+        {
+          "n": 3,
+          "causes": [
+            1,
+            2
+          ]
+        }
+      ]
+    },
+    "limit": 3,
+    "minimum": 600,
+    "cast": {
+      "1": {
+        "actor": "阿湘",
+        "goal": "遵守自己對乘客的承諾",
+        "context": "末班車只有一個座位，兩人需要到站",
+        "facts": "只剩一席",
+        "resources": "折凳",
+        "bans": "",
+        "values": "義務論 · 即使付出代價也遵守承諾",
+        "options": [
+          {
+            "action": "讓送片人先上",
+            "cost": "違背承諾",
+            "principle": "功利主義 · 減少總傷害",
+            "need": "",
+            "have": "",
+            "use": "",
+            "learn": "",
+            "forbid": ""
+          },
+          {
+            "action": "替老程留座",
+            "cost": "錯過放映",
+            "principle": "義務論 · 即使付出代價也遵守承諾",
+            "need": "",
+            "have": "",
+            "use": "",
+            "learn": "",
+            "forbid": ""
+          },
+          {
+            "action": "自己讓座",
+            "cost": "全程站立",
+            "principle": "關懷倫理 · 優先照顧具體依賴者",
+            "need": "",
+            "have": "",
+            "use": "折凳",
+            "learn": "",
+            "forbid": ""
+          }
+        ]
+      },
+      "2": {
+        "actor": "陸平",
+        "goal": "讓全村準時看完電影",
+        "context": "末班車只有一個座位，兩人需要到站",
+        "facts": "只剩一席",
+        "resources": "折凳",
+        "bans": "",
+        "values": "功利主義 · 減少總傷害",
+        "options": [
+          {
+            "action": "拜託司機代送底片",
+            "cost": "底片可能受損",
+            "principle": "功利主義 · 減少總傷害",
+            "need": "",
+            "have": "",
+            "use": "",
+            "learn": "",
+            "forbid": ""
+          },
+          {
+            "action": "排隊等待下一班",
+            "cost": "全村錯過電影",
+            "principle": "義務論 · 即使付出代價也遵守承諾",
+            "need": "",
+            "have": "",
+            "use": "",
+            "learn": "",
+            "forbid": ""
+          },
+          {
+            "action": "向老程借座位",
+            "cost": "欠下一次人情",
+            "principle": "關懷倫理 · 優先照顧具體依賴者",
+            "need": "",
+            "have": "",
+            "use": "",
+            "learn": "",
+            "forbid": ""
+          }
+        ]
+      }
+    },
+    "brief": "用三章寫雨夜末班車，銀幕只亮一次。第一、三章阿湘，第二章陸平。讓每個決定都有後果。",
+    "events": {
+      "3": "車要開了，現場無人願意下車，必須決定誰留下。"
+    },
+    "clues": {},
+    "rounds": {
+      "1": [],
+      "2": []
+    },
+    "history": [
+      {
+        "actor": "阿湘",
+        "n": 1,
+        "quote": "阿湘答應留給修車的老程。",
+        "principle": "義務論 · 即使付出代價也遵守承諾",
+        "action": "替老程留座"
+      }
+    ],
+    "trials": [],
+    "job": null
+  }
+}

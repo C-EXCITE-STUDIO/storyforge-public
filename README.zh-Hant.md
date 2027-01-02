@@ -1,5 +1,7 @@
 **推演室** · [下載三場戲範例](docs/assets/last-bus.storyforge.json)，從全書編輯室開啟。試著加入折凳，觀察可行行動，再追查受影響的章節。本機排序可離線使用，選用 Jev 會在確認後送出畫面列出的決策欄位，可能產生費用。
 
+**長篇工坊** · [下載三場戲示例](docs/assets/last-bus-p7.storyforge.json)，進入全書編輯室 → 長篇工坊。用引文校準人物，選用 Jev 多輪決策，拼接骨架並收集離線試讀回執。批量寫章及審讀指定 GPT 6 Luna，網路服務可能收費。
+
 ![StoryForge — Map a story. Write another world.](docs/assets/social.jpg)
 
 [English](README.md) · [繁體中文](README.zh-Hant.md) · [简体中文](README.zh-Hans.md)
@@ -8,7 +10,7 @@
 
 開源的長篇小說桌面工作台。沿著時間線追蹤伏筆、檢查角色選擇，或把寫好的故事拆成匿名骨架，試寫另一個世界。支援 EPUB 3 與 DOCX 匯出。
 
-**[體驗互動故事地圖](https://c-excite-studio.github.io/storyforge-public/)** · **[Windows x64 · v0.7.0](https://github.com/C-EXCITE-STUDIO/storyforge-public/releases/tag/v0.7.0)**　 ·　[AGPL-3.0](https://github.com/C-EXCITE-STUDIO/storyforge-public/blob/v0.7.0/LICENSE)
+**[體驗互動故事地圖](https://c-excite-studio.github.io/storyforge-public/)** · **[Windows x64 · v0.8.0](https://github.com/C-EXCITE-STUDIO/storyforge-public/releases/tag/v0.8.0)**　 ·　[AGPL-3.0](https://github.com/C-EXCITE-STUDIO/storyforge-public/blob/v0.8.0/LICENSE)
 
 ## 不用模型，先試一張故事地圖
 
@@ -17,6 +19,8 @@
 3. 在「全書編輯室 → 開啟書稿」載入 JSON，進入「故事地圖」。試著找到第 34 和 36 章，看看這一輪的兩條線如何交換順序。
 
 **推演室** · [下載三場戲範例](docs/assets/last-bus.storyforge.json)，從全書編輯室開啟。試著加入折凳，觀察可行行動，再追查受影響的章節。本機排序可離線使用，選用 Jev 會在確認後送出畫面列出的決策欄位，可能產生費用。
+
+**長篇工坊** · [下載三場戲示例](docs/assets/last-bus-p7.storyforge.json)，進入全書編輯室 → 長篇工坊。用引文校準人物，選用 Jev 多輪決策，拼接骨架並收集離線試讀回執。批量寫章及審讀指定 GPT 6 Luna，網路服務可能收費。
 
 ![StoryForge 0.6.0 · Editor](docs/assets/editor.png)
 
@@ -34,4 +38,4 @@
 
 請另存工程。模型審讀和生成會把相關內容傳送至設定的服務，可能收費。選用的瀏覽器暫存只保存一份未加密快照。
 
-[Development](DEVELOPMENT.md) · [Test report](https://github.com/C-EXCITE-STUDIO/storyforge-public/blob/v0.7.0/docs/p6-validation.md) · [Issues](https://github.com/C-EXCITE-STUDIO/storyforge-public/issues) · [NOTICE](https://github.com/C-EXCITE-STUDIO/storyforge-public/blob/v0.7.0/NOTICE)
+[Development](DEVELOPMENT.md) · [Test report](https://github.com/C-EXCITE-STUDIO/storyforge-public/blob/v0.8.0/docs/p7-validation.md) · [Issues](https://github.com/C-EXCITE-STUDIO/storyforge-public/issues) · [NOTICE](https://github.com/C-EXCITE-STUDIO/storyforge-public/blob/v0.8.0/NOTICE)

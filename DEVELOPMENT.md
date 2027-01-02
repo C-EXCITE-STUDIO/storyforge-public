@@ -1,6 +1,6 @@
 # StoryForge · Developer reference
 
-**StoryForge 0.7.0 · Windows x64** | Vue 3 · Flask · SQLite · Tauri 2
+**StoryForge 0.8.0 · Windows x64** | Vue 3 · Flask · SQLite · Tauri 2
 
 StoryForge is a local writing workspace for exploring the characters, relationships and events in a manuscript. Its main interface is in Traditional Chinese. Windows x64 builds and source code are available for testing.
 
@@ -24,9 +24,13 @@ StoryForge 讓作者從文稿建立世界觀類型、逐章提取人物與關係
 
 在全書編輯室開啟 [末班車](docs/assets/last-bus.storyforge.json)，進入「推演室」。操作、資料邊界及評估方式見 [P6 測試紀錄](docs/p6-validation.md)。本機排序不需要金鑰。選用 Jev 時由啟動後端的環境提供 `TYPESAFE_API_KEY`，切勿把憑證填入人物或場景資料。測試可執行 `node storyforge-app/src/workspace/decisions.test.js`。
 
-## Windows 0.7.0
+## 長篇工坊
 
-從 [GitHub Releases](https://github.com/C-EXCITE-STUDIO/storyforge-public/releases) 選擇 x64 的 EXE 或 MSI，擇一安裝。安裝檔未簽署，請先比對 SHA256SUMS-0.7.0.txt。需要 WebView2。啟動前請確認本機 5001 埠可用。
+[操作說明與實測](docs/p7-validation.md) · [長篇規則與讀者推理](docs/p7-reading.md)。批次流程在本機分階段存檔，決策需 TYPESAFE_API_KEY，寫作與審讀需配置 LLM_MODEL_NAME=gpt-6-luna 及相容端點。禁止將密鑰寫入工程。執行 node storyforge-app/src/workspace/production.test.js 和 node storyforge-app/src/workspace/knowledge.test.js 驗證離線流程。
+
+## Windows 0.8.0
+
+從 [GitHub Releases](https://github.com/C-EXCITE-STUDIO/storyforge-public/releases) 選擇 x64 的 EXE 或 MSI，擇一安裝。安裝檔未簽署，請先比對 SHA256SUMS-0.8.0.txt。需要 WebView2。啟動前請確認本機 5001 埠可用。
 
 桌面資料預設存於 `%APPDATA%\com.storyforge.desktop`。可在該目錄另建 `.env`，設定 `LLM_API_KEY`、`LLM_BASE_URL`、`LLM_MODEL_NAME` 及模型分層。參考 [.env.example](.env.example)。環境變數優先，修改後重開程式。密鑰檔為明文，請勿分享資料目錄。
 

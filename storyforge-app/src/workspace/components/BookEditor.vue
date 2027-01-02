@@ -3,8 +3,9 @@
     <div class="desk" role="dialog" aria-label="全書編輯室" aria-modal="true">
       <header>
         <strong>全書編輯室</strong>
-        <button v-if="chapters.length" :disabled="busy" @click="labOpen=false;atlas=!atlas">{{ atlas?'返回書稿':'故事地圖' }}</button>
-        <button v-if="chapters.length" :disabled="busy" @click="atlas=false;labOpen=!labOpen">{{ labOpen?'離開推演室':'推演室' }}</button>
+        <button v-if="chapters.length" :disabled="busy" @click="forgeOpen=false;labOpen=false;atlas=!atlas">{{ atlas?'返回書稿':'故事地圖' }}</button>
+        <button v-if="chapters.length" :disabled="busy" @click="forgeOpen=false;atlas=false;labOpen=!labOpen">{{ labOpen?'離開推演室':'推演室' }}</button>
+        <button v-if="chapters.length" :disabled="busy" @click="labOpen=false;atlas=false;forgeOpen=!forgeOpen">{{ forgeOpen?'離開工坊':'長篇工坊' }}</button>
         <button v-if="chapters.length" :disabled="busy" @click="toggleCache">{{ caching?'停用暫存':'啟用暫存' }}</button>
         <button v-if="saved" :disabled="busy" @click="resume">接續暫存</button>
         <button v-if="saved" :disabled="busy" @click="erase">清除暫存</button>
@@ -19,6 +20,7 @@
         <p>選擇「開啟書稿」載入匿名骨架、工程 JSON、純文字，或用 ## 分章的 Markdown。亦可從多時間線推演直接開啟。</p>
         <p>改稿獨立於推演存檔。離開前請另存工程，保留原文、審稿與修改。</p>
       </div>
+      <ProductionDesk v-else-if="forgeOpen" :book="book" :pos="pos" :busy="busy" @busy="busy=$event" @update="update"/>
       <NarrativeLab v-else-if="labOpen" :book="book" :pos="pos" :busy="busy" @busy="busy=$event" @update="update" @jump="jump" />
       <StoryAtlas v-else-if="atlas" :book="book" :pos="pos" :busy="busy" @busy="busy=$event"
         @update="update" @jump="jump" />
@@ -114,6 +116,8 @@
 </template>
 <script setup>
 import { checkFrame } from '../assessment'
+import ProductionDesk from './ProductionDesk.vue'
+import {validateForge} from '../production'
 import NarrativeLab from './NarrativeLab.vue'
 import {validateLab} from '../decisions'
 import StoryAtlas from './StoryAtlas.vue'
@@ -191,6 +195,7 @@ function load(b){
   if(b.structure&&!['characters','turns','issues','matches'].every(k=>Array.isArray(b.structure[k])))throw Error('結構資料不完整')
   if(b.structure&&['characters','turns','issues','matches'].some(k=>b.structure[k].some(x=>!x||typeof x!=='object')))throw Error('結構格式錯誤')
   if(b.weights && (!Array.isArray(b.weights)||b.weights.length!==3||b.weights.some(n=>!Number.isInteger(n)||n<0||n>5)))throw Error('權重格式錯誤')
+  if(b.forge!=null)validateForge(b.forge)
   if(b.lab!=null)validateLab(b.lab,b.chapters.length)
   if(b.blueprint){
     b.blueprint=checkFrame(b.blueprint)
@@ -207,7 +212,7 @@ function load(b){
     if(typeof c.line==='number')c.line=String(c.line)
     if(typeof c.line!=='string' || (c.depends!=null&&(!Number.isInteger(c.depends)||c.depends<0||c.depends>i)))throw Error('時間線或前因格式錯誤')
   })
-  caching.value=false;clearTimeout(timer);labOpen.value=false;atlas.value=false;bookmarks.value=false
+  caching.value=false;clearTimeout(timer);forgeOpen.value=false;labOpen.value=false;atlas.value=false;bookmarks.value=false
   book.value=b;alias.value='';search.value='';person.value='';dirty.value=false;tab.value='全書';go(0)
 }
 function safeLeave(){return !dirty.value||confirm('未另存的變更會遺失。仍要離開目前書稿嗎？')}
@@ -292,13 +297,13 @@ function publish(format){
     download(blob,book.value.title+'.'+format)
   })
 }
-const labOpen=ref(false),atlas=ref(false),bookmarks=ref(false),caching=ref(false),saved=ref(false)
+const forgeOpen=ref(false),labOpen=ref(false),atlas=ref(false),bookmarks=ref(false),caching=ref(false),saved=ref(false)
 const key='storyforge.editor.snapshot.v1'
 let timer,stamp=''
 try{saved.value=!!localStorage.getItem(key)}catch{}
 function jump(i){
   if(busy.value)return
-  labOpen.value=false;atlas.value=false;bookmarks.value=false;search.value='';go(i)
+  forgeOpen.value=false;labOpen.value=false;atlas.value=false;bookmarks.value=false;search.value='';go(i)
 }
 function update(fields){Object.assign(book.value,fields);dirty.value=true}
 function snapshot(){

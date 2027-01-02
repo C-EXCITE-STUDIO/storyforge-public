@@ -1,5 +1,7 @@
 **Decision lab** · [Download the three-scene example](docs/assets/last-bus.storyforge.json) and open it in 全書編輯室 → 推演室. Change a resource, trace the blocked action, then preview a revision across dependent scenes. Local ranking works offline. Optional Jev comparisons send the displayed decision fields to TypeSafe after confirmation and may incur charges.
 
+**Long-form workshop** · [Download a three-scene project](docs/assets/last-bus-p7.storyforge.json) and open it in 全書編輯室 → 長篇工坊. Inspect motivations, compare Jev decisions, combine outlines and collect voluntary offline reading receipts. Batch writing and review require GPT 6 Luna. Network requests may incur charges.
+
 ![StoryForge — Map a story. Write another world.](docs/assets/social.jpg)
 
 [English](README.md) · [繁體中文](README.zh-Hant.md) · [简体中文](README.zh-Hans.md)
@@ -10,7 +12,7 @@ An open-source desktop workspace for writers who need to keep several timelines 
 
 The app interface is in Traditional Chinese. Export manuscripts as EPUB 3 or DOCX.
 
-**[Explore the interactive map](https://c-excite-studio.github.io/storyforge-public/#en)** · **[Windows x64 · v0.7.0](https://github.com/C-EXCITE-STUDIO/storyforge-public/releases/tag/v0.7.0)**　 ·　[AGPL-3.0](https://github.com/C-EXCITE-STUDIO/storyforge-public/blob/v0.7.0/LICENSE)
+**[Explore the interactive map](https://c-excite-studio.github.io/storyforge-public/#en)** · **[Windows x64 · v0.8.0](https://github.com/C-EXCITE-STUDIO/storyforge-public/releases/tag/v0.8.0)**　 ·　[AGPL-3.0](https://github.com/C-EXCITE-STUDIO/storyforge-public/blob/v0.8.0/LICENSE)
 
 ## Try a story map without a model
 
@@ -19,6 +21,8 @@ The app interface is in Traditional Chinese. Export manuscripts as EPUB 3 or DOC
 3. Choose **全書編輯室 → 開啟書稿**, open the JSON, then select **故事地圖**. Find chapters 34 and 36. The order of two timelines changes in that round.
 
 **Decision lab** · [Download the three-scene example](docs/assets/last-bus.storyforge.json) and open it in 全書編輯室 → 推演室. Change a resource, trace the blocked action, then preview a revision across dependent scenes. Local ranking works offline. Optional Jev comparisons send the displayed decision fields to TypeSafe after confirmation and may incur charges.
+
+**Long-form workshop** · [Download a three-scene project](docs/assets/last-bus-p7.storyforge.json) and open it in 全書編輯室 → 長篇工坊. Inspect motivations, compare Jev decisions, combine outlines and collect voluntary offline reading receipts. Batch writing and review require GPT 6 Luna. Network requests may incur charges.
 
 ![StoryForge 0.6.0 · Editor](docs/assets/editor.png)
 
@@ -41,4 +45,4 @@ Map data contains numeric identifiers and structural fields. The full manuscript
 
 Save a separate project before experimenting. Model-based review and writing send relevant text to your configured service and may incur charges. Optional browser storage keeps one unencrypted snapshot.
 
-[Development](DEVELOPMENT.md) · [Test report](https://github.com/C-EXCITE-STUDIO/storyforge-public/blob/v0.7.0/docs/p6-validation.md) · [Issues](https://github.com/C-EXCITE-STUDIO/storyforge-public/issues) · [NOTICE](https://github.com/C-EXCITE-STUDIO/storyforge-public/blob/v0.7.0/NOTICE)
+[Development](DEVELOPMENT.md) · [Test report](https://github.com/C-EXCITE-STUDIO/storyforge-public/blob/v0.8.0/docs/p7-validation.md) · [Issues](https://github.com/C-EXCITE-STUDIO/storyforge-public/issues) · [NOTICE](https://github.com/C-EXCITE-STUDIO/storyforge-public/blob/v0.8.0/NOTICE)
